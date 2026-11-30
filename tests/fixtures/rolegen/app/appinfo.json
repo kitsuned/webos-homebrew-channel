@@ -1,0 +1,10 @@
+{
+    "id": "com.kitsuned.rolegenstub",
+    "version": "1.0.0",
+    "vendor": "Homebrew Channel",
+    "title": "Rolegen Stub",
+    "type": "web",
+    "main": "index.html",
+    "icon": "icon.png",
+    "requiredACG": ["application.query", "network.query"]
+}

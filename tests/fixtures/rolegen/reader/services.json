@@ -1,0 +1,15 @@
+{
+    "id": "com.kitsuned.rolegenstub.reader",
+    "description": "Rolegen stub with two Luna names",
+    "services": [
+        {
+            "name": "com.kitsuned.rolegenstub.reader",
+            "requiredACG": ["database.operation"]
+        },
+        {
+            "name": "com.kitsuned.rolegenstub.reader.alias",
+            "privileged": false,
+            "requiredACG": ["notification.operation", "application.query"]
+        }
+    ]
+}

@@ -15,6 +15,7 @@ module.exports = (env) => [
 
     entry: {
       'elevate-service': './services/elevate-service.ts',
+      rolegen: './services/rolegen-cli.ts',
       'service.js': './services/service.ts',
     },
     output: {
