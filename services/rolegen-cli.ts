@@ -6,12 +6,12 @@ import { dirname, join, resolve } from 'path';
 import generateRoles from './rolegen';
 
 function main(args: string[]) {
-  const [packageId, output] = args;
-  if (args.length !== 2 || !packageId || !output) {
-    throw new Error('Usage: rolegen <installed-package-id> <new-output-directory>');
+  const [packageId, output, source] = args;
+  if (args.length > 3 || !packageId || !output) {
+    throw new Error('Usage: rolegen <installed-package-id> <new-output-directory> [installer-ls2-directory]');
   }
 
-  const files = generateRoles(packageId);
+  const files = generateRoles(packageId, source ? { sourceLunaDir: resolve(source) } : {});
   const outputDir = resolve(output);
   mkdirSync(outputDir);
   files.forEach(({ path, contents }) => {

@@ -1,15 +1,25 @@
 {
     "id": "com.kitsuned.rolegenstub.reader",
-    "description": "Rolegen stub with two Luna names",
+    "description": "Rolegen stub Luxometer provider",
+    "allowedNames": [
+        "com.kitsuned.rolegenstub.reader.alias",
+        "com.kitsuned.rolegenstub.reader.session-*"
+    ],
     "services": [
         {
             "name": "com.kitsuned.rolegenstub.reader",
-            "requiredACG": ["database.operation"]
+            "requiredACG": ["database.operation"],
+            "providedACG": {
+                "webosbrew.luxometer.read": ["/getLux"]
+            }
         },
         {
             "name": "com.kitsuned.rolegenstub.reader.alias",
             "privileged": false,
-            "requiredACG": ["notification.operation", "application.query"]
+            "requiredACG": ["notification.operation", "application.query"],
+            "providedACG": {
+                "webosbrew.luxometer.read": ["/getLux"]
+            }
         }
     ]
 }
