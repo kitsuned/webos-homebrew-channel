@@ -2,7 +2,7 @@ import 'core-js/stable';
 import 'regenerator-runtime/runtime';
 
 import fs from 'fs';
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import path from 'path';
 import child_process from 'child_process';
 
@@ -19,6 +19,7 @@ import serviceInfo from './services.json';
 import { makeError, makeSuccess } from './protocol';
 import ServiceRemote from './webos-service-remote';
 import FakeActivityManager from './fake-activity-manager';
+import applyApprovedRoles from './rolegen-install';
 
 const homebrewChannelPackageId = rootAppInfo.id;
 const autostartActivityName = `${homebrewChannelPackageId}.service.autostart`;
@@ -421,6 +422,16 @@ function runService(): void {
     return serviceRemote as Service;
   }
 
+  let pendingPackageOperation = Promise.resolve();
+  function runPackageOperation<T>(operation: () => Promise<T>): Promise<T> {
+    const result = pendingPackageOperation.then(operation);
+    pendingPackageOperation = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
   interface AppInfo {
     id: string;
     title: string;
@@ -449,7 +460,7 @@ function runService(): void {
     'install',
     tryRespond(async (message: Message) => {
       const payload = message.payload as InstallPayload;
-      const targetPath = `/tmp/.hbchannel-incoming-${Date.now()}.ipk`;
+      const targetPath = `/tmp/.hbchannel-incoming-${randomBytes(16).toString('hex')}.ipk`;
 
       // Download
       message.respond({ statusText: 'Downloading…' });
@@ -464,7 +475,7 @@ function runService(): void {
       progressReporter.on('progress', (p) => {
         message.respond({ statusText: 'Downloading…', progress: p.percentage });
       });
-      const targetFile = fs.createWriteStream(targetPath);
+      const targetFile = fs.createWriteStream(targetPath, { flags: 'wx', mode: 0o644 });
       await asyncPipeline(res.body, progressReporter, targetFile);
 
       // Checksum
@@ -475,9 +486,11 @@ function runService(): void {
       }
 
       let pkginfo: Record<string, string | undefined> = { Package: payload.id };
+      let inspectedPackageId: string | undefined;
 
       try {
         pkginfo = await packageInfo(targetPath);
+        inspectedPackageId = pkginfo['Package'];
       } catch (err: unknown) {
         assertNodeError(err);
         await createToast(`Package info fetch failed: ${err.message}`, service);
@@ -506,18 +519,34 @@ function runService(): void {
       }
 
       // Install
-      message.respond({ statusText: 'Installing…' });
-      const installedPackageId = await installPackage(targetPath, getInstallerService());
+      const { packageId: installedPackageId, rolegenFailed } = await runPackageOperation(async () => {
+        message.respond({ statusText: 'Installing…' });
+        const packageId = await installPackage(targetPath, getInstallerService());
+        if (runningAsRoot && packageId === inspectedPackageId) {
+          try {
+            await applyApprovedRoles(packageId, checksum);
+          } catch (error) {
+            console.error(`Applying LS2 configuration for ${packageId} failed:`, error);
+            return { packageId, rolegenFailed: true };
+          }
+        }
+        return { packageId, rolegenFailed: false };
+      });
 
+      const toastSuffix = rolegenFailed ? ' (LS2 permissions could not be applied)' : '';
       try {
         const appInfo = await getAppInfo(installedPackageId);
-        await createToast(`Application installed: ${appInfo.title}`, service);
+        await createToast(`Application installed: ${appInfo.title}${toastSuffix}`, service);
       } catch (err: unknown) {
         console.warn('appinfo fetch failed:', err);
-        await createToast(`Application installed: ${installedPackageId}`, service);
+        await createToast(`Application installed: ${installedPackageId}${toastSuffix}`, service);
       }
 
-      return { statusText: 'Finished.', finished: true };
+      return {
+        statusText: 'Finished.',
+        finished: true,
+        ...(rolegenFailed ? { rolegenError: 'LS2 permissions could not be applied' } : {}),
+      };
     }),
     () => {
       // TODO: support cancellation.
@@ -540,7 +569,7 @@ function runService(): void {
       }
 
       const payload = message.payload as UninstallPayload;
-      await removePackage(payload.id, getInstallerService());
+      await runPackageOperation(() => removePackage(payload.id, getInstallerService()));
       return { statusText: 'Finished.' };
     }),
   );
