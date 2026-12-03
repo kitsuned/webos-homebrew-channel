@@ -1,6 +1,6 @@
 {
     "name": "webos-homebrew-channel",
-    "version": "0.7.3",
+    "version": "0.8.0",
     "description": "Manual installation:",
     "main": "frontend/index.js",
     "moduleDir": "frontend",
@@ -36,7 +36,7 @@
         "services/elevate-service"
     ],
     "styles": [
-        "frontend/views/DetailsPanel.css"
+        "frontend/styles/hbchannel.less"
     ],
     "repository": {
         "type": "git",
