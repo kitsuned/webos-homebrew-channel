@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://docs.coderabbit.ai/schema/schema.v3.json
+version: 3
+inheritance: true
+
+reviews:
+  behavior:
+    profile: chill
+    merge_risk_instructions: |
+      Compatibility regressions on webOS 1.x/2.x, boot and failsafe changes,
+      privilege changes, service lifetime changes, and installation/self-update
+      changes carry elevated risk. Supported runtimes are Node.js >=0.10.15 and
+      Safari =6 (WebKit 537.41) || Chromium >=38. A modern-host build or typecheck alone cannot
+      establish TV runtime compatibility. Broad rewrites, cosmetic redesigns,
+      and modernization without a concrete benefit also carry elevated risk
+      and maintenance cost for this foundational software. Follow the review
+      criteria in .coderabbit/instructions/review.md.
+  output:
+    review_info: false
+    chat:
+      allow_non_org_members: false
