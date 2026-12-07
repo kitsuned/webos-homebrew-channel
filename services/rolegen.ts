@@ -8,12 +8,9 @@
 import 'core-js/es/array/includes.js';
 // eslint-disable-next-line import/extensions -- Standalone rolegen also runs on Node.js 0.10.
 import 'core-js/es/promise/index.js';
-// eslint-disable-next-line import/extensions -- Node.js imports the TypeScript source in tests.
-import './buffer-shim.js';
-
 import fs from 'fs';
-import { randomBytes } from 'crypto';
-import { basename, dirname, join } from 'path';
+import { O_CREAT, O_NOFOLLOW, O_TRUNC, O_WRONLY } from 'constants';
+import { join } from 'path';
 
 export type Options = {
   /** Where appinstalld unpacks packages. */
@@ -52,11 +49,6 @@ type Manifest = {
 
 /** Luna client name (may end with a wildcard) -> groups. */
 type ClientPermissions = Record<string, string[]>;
-
-type OriginalFile = {
-  contents: Buffer;
-  mode: number;
-};
 
 type NameOwner = {
   name: string;
@@ -109,68 +101,15 @@ export default class Rolegen {
     return files;
   }
 
-  /**
-   * Atomically replaces each changed file, restoring all originals on failure.
-   * When supplied, reload runs after writing and again after a failed reload's rollback.
-   */
   async apply(packageId: string, reload?: () => Promise<unknown>): Promise<string[]> {
-    const files = this.generate(packageId);
-    const updates = Object.keys(files).map((path) => ({
-      path,
-      contents: files[path] as string,
-      original: Rolegen.readOriginal(path),
-    }));
-    const staged: { path: string; temporary: string; original: OriginalFile | undefined }[] = [];
-    let written = 0;
-    let reloadStarted = false;
-    try {
-      // Prepare every replacement before changing any installed file.
-      updates.forEach(({ path, contents, original }) => {
-        const temporary = Rolegen.stage(path, contents, original?.mode ?? 0o644);
-        staged.push({ path, temporary, original });
-      });
-      staged.forEach(({ path, temporary }) => {
-        fs.renameSync(temporary, path);
-        written += 1;
-      });
-      if (written > 0 && reload) {
-        reloadStarted = true;
-        await reload();
-      }
-    } catch (error) {
-      staged
-        .slice(0, written)
-        .reverse()
-        .forEach(({ path, original }) => {
-          try {
-            if (original) {
-              const temporary = Rolegen.stage(path, original.contents, original.mode);
-              try {
-                fs.renameSync(temporary, path);
-              } finally {
-                Rolegen.removeTemporary(temporary);
-              }
-            } else {
-              fs.unlinkSync(path);
-            }
-          } catch (rollbackError) {
-            console.error(`Restoring ${path} failed:`, rollbackError);
-          }
-        });
-      if (reloadStarted && reload) {
-        try {
-          await reload();
-        } catch (reloadError) {
-          console.error('Reloading restored LS2 configuration failed:', reloadError);
-        }
-      }
-      throw error;
-    } finally {
-      staged.forEach(({ temporary }) => {
-        Rolegen.removeTemporary(temporary);
-      });
+    const staged = this.generate(packageId);
+    const paths = Object.keys(staged);
+    for (const path of paths) {
+      // @ts-expect-error Node accepts numeric open flags, including O_NOFOLLOW.
+      fs.writeFileSync(path, staged[path] as string, { flag: O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, mode: 0o644 });
     }
-    return updates.map(({ path }) => path);
+    if (paths.length && reload) await reload();
+    return paths;
   }
 
   private generateApp(appId: string, files: Record<string, string>, clientFiles: string[]) {
@@ -336,59 +275,6 @@ export default class Rolegen {
     }
     if (current === undefined || JSON.stringify(JSON.parse(current)) !== JSON.stringify(value)) {
       files[path] = `${JSON.stringify(value)}\n`;
-    }
-  }
-
-  private static readOriginal(path: string): OriginalFile | undefined {
-    let stat: fs.Stats;
-    try {
-      stat = fs.lstatSync(path);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        return undefined;
-      }
-      throw error;
-    }
-    if (!stat.isFile()) {
-      throw new Error(`${path}: expected a regular file`);
-    }
-    return { contents: fs.readFileSync(path), mode: stat.mode & 0o777 };
-  }
-
-  private static stage(path: string, contents: string | Buffer, mode: number): string {
-    const temporary = join(dirname(path), `.${basename(path)}.${randomBytes(8).toString('hex')}`);
-    // wx prevents following an existing symlink or truncating an existing file.
-    const fd = fs.openSync(temporary, 'wx', mode);
-    try {
-      try {
-        // Node.js 0.10 writeFileSync accepts paths, not file descriptors.
-        const buffer = typeof contents === 'string' ? Buffer.from(contents, 'utf8') : contents;
-        let offset = 0;
-        while (offset < buffer.length) {
-          const bytes = fs.writeSync(fd, buffer, offset, buffer.length - offset, null);
-          if (bytes === 0) {
-            throw new Error(`${temporary}: write made no progress`);
-          }
-          offset += bytes;
-        }
-        fs.fchmodSync(fd, mode);
-      } finally {
-        fs.closeSync(fd);
-      }
-    } catch (error) {
-      Rolegen.removeTemporary(temporary);
-      throw error;
-    }
-    return temporary;
-  }
-
-  private static removeTemporary(path: string) {
-    try {
-      fs.unlinkSync(path);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        console.error(`Removing temporary file ${path} failed:`, error);
-      }
     }
   }
 }

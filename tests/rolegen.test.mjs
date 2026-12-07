@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import fs, {
   chmodSync,
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -13,7 +12,6 @@ import fs, {
   rmSync,
   statSync,
   symlinkSync,
-  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -136,16 +134,6 @@ function snapshot(paths) {
   );
 }
 
-function assertRestored(paths, originals, lunaDir) {
-  assert.deepEqual(snapshot(paths), originals);
-  ['client-permissions.d', 'services.d', 'manifests.d'].forEach((directory) => {
-    assert.ok(
-      readdirSync(join(lunaDir, directory)).every((name) => name[0] !== '.'),
-      'temporary files must be removed',
-    );
-  });
-}
-
 for (const name of ['com.other.victim', '*', `${reader}*`, `${reader}extra`, '../victim']) {
   await test(`rejects a service name outside its component: ${name}`, (t) => {
     const { dirs, rolegen } = install(t);
@@ -252,73 +240,18 @@ await test('rejects a non-executable HBC launcher', (t) => {
   assert.throws(() => new Rolegen({ ...dirs, launcher }).generate(id), /expected an executable launcher/);
 });
 
-await test('a failed replacement restores earlier files and their modes', async (t) => {
+await test('invalid metadata in the last service prevents every write and reload', async (t) => {
   const { dirs, paths, rolegen } = install(t);
-  chmodSync(paths.app, 0o640);
-  const originals = snapshot(paths);
-  let failed = false;
-  const rename = fs.renameSync;
-  t.mock.method(fs, 'renameSync', (source, target) => {
-    if (target === paths.reader && !failed) {
-      failed = true;
-      throw Object.assign(new Error('simulated replacement failure'), { code: 'EIO' });
-    }
-    return rename(source, target);
+  changeService(dirs, worker, (info) => {
+    info.services[0].requiredACG = false;
   });
-  await assert.rejects(rolegen.apply(id), /simulated replacement failure/);
-  assertRestored(paths, originals, dirs.lunaDir);
-});
-
-await test('a failed staging write changes no installed files', async (t) => {
-  const { dirs, paths, rolegen } = install(t);
   const originals = snapshot(paths);
-  const write = fs.writeSync;
-  let writes = 0;
-  t.mock.method(fs, 'writeSync', (...args) => {
-    writes += 1;
-    if (writes === 2) throw Object.assign(new Error('simulated full filesystem'), { code: 'ENOSPC' });
-    return write(...args);
-  });
-  await assert.rejects(rolegen.apply(id), /simulated full filesystem/);
-  assertRestored(paths, originals, dirs.lunaDir);
-});
-
-await test('rollback removes a client file created by this apply', async (t) => {
-  const { dirs, paths, rolegen } = install(t);
-  unlinkSync(paths.app);
-  const { app, ...existing } = paths;
-  const originals = snapshot(existing);
-  let failed = false;
-  const rename = fs.renameSync;
-  t.mock.method(fs, 'renameSync', (source, target) => {
-    if (target === paths.reader && !failed) {
-      failed = true;
-      throw new Error('simulated replacement failure');
-    }
-    return rename(source, target);
-  });
-  await assert.rejects(rolegen.apply(id), /simulated replacement failure/);
-  assert.equal(existsSync(app), false);
-  assertRestored(existing, originals, dirs.lunaDir);
-});
-
-await test('a failed rescan restores files and rescans the original configuration', async (t) => {
-  const { dirs, paths, rolegen } = install(t);
-  const originals = snapshot(paths);
-  let reloads = 0;
-  await assert.rejects(
-    rolegen.apply(id, async () => {
-      reloads += 1;
-      if (reloads === 1) {
-        assert.notDeepEqual(snapshot(paths), originals);
-        throw new Error('simulated rescan failure');
-      }
-      assertRestored(paths, originals, dirs.lunaDir);
-    }),
-    /simulated rescan failure/,
-  );
-  assert.equal(reloads, 2);
-  assertRestored(paths, originals, dirs.lunaDir);
+  const write = t.mock.method(fs, 'writeFileSync');
+  const reload = t.mock.fn();
+  await assert.rejects(rolegen.apply(id, reload), /requiredACG/);
+  assert.equal(write.mock.callCount(), 0);
+  assert.equal(reload.mock.callCount(), 0);
+  assert.deepEqual(snapshot(paths), originals);
 });
 
 await test('refuses symlink output files without changing their targets', async (t) => {
@@ -327,20 +260,8 @@ await test('refuses symlink output files without changing their targets', async 
   renameSync(paths.app, victim);
   symlinkSync(victim, paths.app);
   const original = readFileSync(victim);
-  await assert.rejects(rolegen.apply(id), /expected a regular file/);
+  await assert.rejects(rolegen.apply(id), { code: 'ELOOP' });
   assert.deepEqual(readFileSync(victim), original);
   assert.ok(fs.lstatSync(paths.app).isSymbolicLink());
   assert.ok(readdirSync(join(dirs.lunaDir, 'client-permissions.d')).every((name) => name[0] !== '.'));
-});
-
-await test('completes short writes before replacing installed files', async (t) => {
-  const { paths, rolegen } = install(t);
-  const expected = rolegen.generate(id);
-  const write = fs.writeSync;
-  t.mock.method(fs, 'writeSync', (fd, buffer, offset, length, position) => write(fd, buffer, offset, Math.min(length, 3), position));
-  await rolegen.apply(id);
-  Object.entries(expected).forEach(([path, contents]) => {
-    assert.equal(readFileSync(path, 'utf8'), contents);
-  });
-  assert.ok(readFileSync(paths.workerService, 'utf8').includes(' -r '));
 });
