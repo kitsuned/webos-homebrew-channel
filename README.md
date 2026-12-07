@@ -89,16 +89,6 @@ Download, verify and install an application.
   installed
 * `statusText` [string] - current status/progress message
 * `progress` [number] - percentage download progress
-* `rolegenError` [string] - present if the application installed but its LS2
-  configuration could not be applied
-
-On rooted devices, Homebrew Channel can apply the LS2 configuration requested by
-an approved IPK after installation. The administrator can list approved packages
-in `/var/lib/webosbrew/rolegen-approvals.json`. Use the package ID as the key and
-the 64-character lowercase SHA-256 digest of the reviewed IPK as the value. The
-file and its directory must be owned by root and writable only by root. Approval
-covers the IPK's requested ACGs, provider methods, service names, and any request
-to run a service outside the jailer. Each changed IPK requires its own approval.
 
 ### `luna://org.webosbrew.hbchannel.service/exec`
 Root code execution - this *may* not execute as root, if a device is not rooted.

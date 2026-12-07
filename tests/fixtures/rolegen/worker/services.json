@@ -1,15 +1,11 @@
 {
     "id": "com.kitsuned.rolegenstub.worker",
-    "description": "Rolegen stub Luxometer consumer",
+    "description": "Rolegen stub: privileged service",
     "services": [
         {
             "name": "com.kitsuned.rolegenstub.worker",
             "privileged": true,
-            "requiredACG": [
-                "audio.query",
-                "activity.operation",
-                "webosbrew.luxometer.read"
-            ]
+            "requiredACG": ["audio.query", "activity.operation"]
         }
     ]
 }

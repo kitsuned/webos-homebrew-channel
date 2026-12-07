@@ -1,25 +1,18 @@
 {
     "id": "com.kitsuned.rolegenstub.reader",
-    "description": "Rolegen stub Luxometer provider",
-    "allowedNames": [
-        "com.kitsuned.rolegenstub.reader.alias",
-        "com.kitsuned.rolegenstub.reader.session-*"
-    ],
+    "description": "Rolegen stub: one process, two bus names with different groups",
     "services": [
         {
             "name": "com.kitsuned.rolegenstub.reader",
-            "requiredACG": ["database.operation"],
-            "providedACG": {
-                "webosbrew.luxometer.read": ["/getLux"]
-            }
+            "requiredACG": ["database.operation"]
         },
         {
             "name": "com.kitsuned.rolegenstub.reader.alias",
             "privileged": false,
-            "requiredACG": ["notification.operation", "application.query"],
-            "providedACG": {
-                "webosbrew.luxometer.read": ["/getLux"]
-            }
+            "requiredACG": ["notification.operation", "application.query"]
+        },
+        {
+            "name": "com.kitsuned.rolegenstub.reader.plain"
         }
     ]
 }

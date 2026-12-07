@@ -1,33 +1,36 @@
 #!/usr/bin/env node
 
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
-import { dirname, join, resolve } from 'path';
+import Rolegen from './rolegen';
 
-import generateRoles from './rolegen';
+const usage = `Usage: rolegen [--write] <package-id> [apps-dir luna-dir]
 
-function main(args: string[]) {
-  const [packageId, output, source] = args;
-  if (args.length > 3 || !packageId || !output) {
-    throw new Error('Usage: rolegen <installed-package-id> <new-output-directory> [installer-ls2-directory]');
+Prints the LS2 files for the package's requiredACG and privileged requests.
+With --write, writes them instead; run "ls-control scan-services" afterwards.`;
+
+async function main(argv: string[]) {
+  const write = argv[0] === '--write';
+  const [packageId, appsDir, lunaDir] = write ? argv.slice(1) : argv;
+  if (!packageId || packageId.charAt(0) === '-' || (appsDir !== undefined && lunaDir === undefined)) {
+    console.error(usage);
+    process.exitCode = 2;
+    return;
   }
 
-  const files = generateRoles(packageId, source ? { sourceLunaDir: resolve(source) } : {});
-  const outputDir = resolve(output);
-  mkdirSync(outputDir);
-  files.forEach(({ path, contents }) => {
-    const target = join(outputDir, path);
-    const directory = dirname(target);
-    if (!existsSync(directory)) {
-      mkdirSync(directory);
-    }
-    writeFileSync(target, contents, { flag: 'wx' });
-    console.info(target);
-  });
+  const options = appsDir !== undefined && lunaDir !== undefined ? { appsDir, lunaDir } : {};
+  const rolegen = new Rolegen(options);
+  if (write) {
+    (await rolegen.apply(packageId)).forEach((path) => {
+      console.info(path);
+    });
+  } else {
+    const files = rolegen.generate(packageId);
+    Object.keys(files).forEach((path) => {
+      console.info(`${path}\n${files[path] as string}`);
+    });
+  }
 }
 
-try {
-  main(process.argv.slice(2));
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
+main(process.argv.slice(2)).catch((error: unknown) => {
+  console.error((error as Error).message);
   process.exitCode = 1;
-}
+});

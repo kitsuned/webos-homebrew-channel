@@ -16,6 +16,7 @@
         "launch": "ares-launch org.webosbrew.hbchannel",
         "clean": "rm -rf dist/",
         "lint": "eslint .",
+        "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/*.test.mjs",
         "build-local": "npm-run-all --serial build-local:**",
         "build-local:frontend": "enyo pack",
         "build-local:service": "webpack",

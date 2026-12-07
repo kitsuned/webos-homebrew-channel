@@ -1,23 +1,15 @@
-/* global process, require */
+/* global require */
 /* eslint-disable no-var, prefer-arrow-callback, @typescript-eslint/no-var-requires -- webOS uses legacy Node.js. */
 // eslint-disable-next-line import/no-extraneous-dependencies -- Provided by webOS.
 var Service = require('webos-service');
-var id = require('./services.json').id;
-var reader = 'luna://com.kitsuned.rolegenstub.reader';
+var names = require('./services.json').services;
 
-var service = new Service(id);
-service.register('check', function (message) {
-  service.call(reader + '/getLux', {}, function (lux) {
-    service.call(reader + '/internal', {}, function (internal) {
-      service.call(reader + '.alias/getLux', {}, function (alias) {
-        message.respond({
-          returnValue: true,
-          uid: process.getuid(),
-          lux: lux.payload,
-          internal: internal.payload,
-          alias: alias.payload,
-        });
-      });
+names.forEach(function (entry) {
+  var service = new Service(entry.name);
+  // Proxies a call, so that the groups of each bus name can be probed.
+  service.register('call', function (message) {
+    service.call(message.payload.uri, message.payload.params || {}, function (response) {
+      message.respond({ returnValue: true, response: response.payload });
     });
   });
 });

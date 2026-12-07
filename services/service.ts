@@ -19,7 +19,7 @@ import serviceInfo from './services.json';
 import { makeError, makeSuccess } from './protocol';
 import ServiceRemote from './webos-service-remote';
 import FakeActivityManager from './fake-activity-manager';
-import applyApprovedRoles from './rolegen-install';
+import Rolegen from './rolegen';
 
 const homebrewChannelPackageId = rootAppInfo.id;
 const autostartActivityName = `${homebrewChannelPackageId}.service.autostart`;
@@ -165,6 +165,22 @@ async function elevateService(pkg: string): Promise<boolean> {
   console.info('Elevating service...');
   await asyncExecFile(path.join(__dirname, 'elevate-service'), [pkg]);
   return true;
+}
+
+/**
+ * Grants a freshly installed package the ACG groups it requires.
+ */
+async function generateRoles(packageId: string): Promise<void> {
+  if (!runningAsRoot) {
+    console.error('Trying to generate roles without running as root. Skipping.');
+    return;
+  }
+
+  await new Rolegen().apply(packageId, async () => {
+    // TODO: do this ourselves. ls-control only subscribes to the hub's configScanComplete signal
+    // (luna://com.webos.service.bus/signal/addmatch), sends SIGHUP to ls-hubd (pid is in /var/run/ls2/ls-hubd.pid) and waits for the signal.
+    await asyncExecFile('/usr/sbin/ls-control', ['scan-services'], { timeout: 10000 });
+  });
 }
 
 /**
@@ -486,11 +502,9 @@ function runService(): void {
       }
 
       let pkginfo: Record<string, string | undefined> = { Package: payload.id };
-      let inspectedPackageId: string | undefined;
 
       try {
         pkginfo = await packageInfo(targetPath);
-        inspectedPackageId = pkginfo['Package'];
       } catch (err: unknown) {
         assertNodeError(err);
         await createToast(`Package info fetch failed: ${err.message}`, service);
@@ -519,34 +533,22 @@ function runService(): void {
       }
 
       // Install
-      const { packageId: installedPackageId, rolegenFailed } = await runPackageOperation(async () => {
-        message.respond({ statusText: 'Installing…' });
+      message.respond({ statusText: 'Installing…' });
+      const installedPackageId = await runPackageOperation(async () => {
         const packageId = await installPackage(targetPath, getInstallerService());
-        if (runningAsRoot && packageId === inspectedPackageId) {
-          try {
-            await applyApprovedRoles(packageId, checksum);
-          } catch (error) {
-            console.error(`Applying LS2 configuration for ${packageId} failed:`, error);
-            return { packageId, rolegenFailed: true };
-          }
-        }
-        return { packageId, rolegenFailed: false };
+        await generateRoles(packageId);
+        return packageId;
       });
 
-      const toastSuffix = rolegenFailed ? ' (LS2 permissions could not be applied)' : '';
       try {
         const appInfo = await getAppInfo(installedPackageId);
-        await createToast(`Application installed: ${appInfo.title}${toastSuffix}`, service);
+        await createToast(`Application installed: ${appInfo.title}`, service);
       } catch (err: unknown) {
         console.warn('appinfo fetch failed:', err);
-        await createToast(`Application installed: ${installedPackageId}${toastSuffix}`, service);
+        await createToast(`Application installed: ${installedPackageId}`, service);
       }
 
-      return {
-        statusText: 'Finished.',
-        finished: true,
-        ...(rolegenFailed ? { rolegenError: 'LS2 permissions could not be applied' } : {}),
-      };
+      return { statusText: 'Finished.', finished: true };
     }),
     () => {
       // TODO: support cancellation.
