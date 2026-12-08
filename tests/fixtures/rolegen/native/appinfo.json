@@ -1,0 +1,10 @@
+{
+    "id": "com.kitsuned.rolegennative",
+    "version": "1.0.0",
+    "vendor": "kitsuned",
+    "title": "Rolegen Native Probe",
+    "type": "native",
+    "main": "probe",
+    "icon": "icon.png",
+    "requiredACG": ["com.kitsuned.rolegennative.query"]
+}

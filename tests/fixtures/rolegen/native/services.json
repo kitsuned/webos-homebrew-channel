@@ -1,0 +1,12 @@
+{
+    "id": "com.kitsuned.rolegennative.service",
+    "engine": "native",
+    "executable": "probe",
+    "services": [
+        {
+            "name": "com.kitsuned.rolegennative.service",
+            "requiredACG": ["com.kitsuned.rolegennative.query"],
+            "privileged": false
+        }
+    ]
+}

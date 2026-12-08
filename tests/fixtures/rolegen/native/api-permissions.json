@@ -1,0 +1,6 @@
+{
+    "com.kitsuned.rolegennative.query": [
+        "com.kitsuned.rolegennative.service/status"
+    ],
+    "ares.webos.cli": ["com.kitsuned.rolegennative.service/status"]
+}

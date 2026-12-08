@@ -176,11 +176,11 @@ async function generateRoles(packageId: string): Promise<void> {
     return;
   }
 
-  await new Rolegen().apply(packageId, async () => {
+  if (new Rolegen().apply(packageId).length > 0) {
     // TODO: do this ourselves. ls-control only subscribes to the hub's configScanComplete signal
     // (luna://com.webos.service.bus/signal/addmatch), sends SIGHUP to ls-hubd (pid is in /var/run/ls2/ls-hubd.pid) and waits for the signal.
     await asyncExecFile('/usr/sbin/ls-control', ['scan-services'], { timeout: 10000 });
-  });
+  }
 }
 
 /**
