@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect } from 'react';
-import { Panel } from '@enact/moonstone/Panels';
+import { Panel } from '@enact/moonstone/Panels/Panel';
 import { Marquee } from '@enact/moonstone/Marquee';
 import { Item } from '@enact/moonstone/Item';
 import { Popup } from '@enact/moonstone/Popup';

@@ -1,9 +1,23 @@
 const path = require('path');
+const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const autoprefixer = require('autoprefixer');
 const fs = require('node:fs');
 const { assets } = require('../package.json');
 
 const targets = ['Safari 6', 'Chrome 38'];
+
+// Only the deprecated Moonstone font families reference Black, Thin and MediumItalic.
+// Keep the current Moonstone families, icon font and the channel's own faces.
+const channelFonts = {
+  postcssPlugin: 'channel-fonts',
+  AtRule: {
+    'font-face': (rule) => {
+      rule.walkDecls('font-family', ({ value }) => {
+        if (value === '"MuseoSans"' || value === '"Moonstone Miso"') rule.remove();
+      });
+    },
+  },
+};
 
 module.exports = (env) => ({
   target: ['web', 'es5'],
@@ -42,12 +56,15 @@ module.exports = (env) => ({
       {
         test: /\.css$/,
         use: [
-          'style-loader',
+          MiniCssExtractPlugin.loader,
           // Use asset paths directly. WebKit 537.41 serializes new URL() as "[object URL]".
-          { loader: 'css-loader', options: { esModule: false, modules: { auto: true, namedExport: false } } },
+          {
+            loader: 'css-loader',
+            options: { esModule: false, modules: { auto: true, namedExport: false, localIdentName: '[hash:base64:6]' } },
+          },
           {
             loader: 'postcss-loader',
-            options: { postcssOptions: { plugins: [autoprefixer({ overrideBrowserslist: targets })] } },
+            options: { postcssOptions: { plugins: [channelFonts, autoprefixer({ overrideBrowserslist: targets })] } },
           },
         ],
       },
@@ -55,6 +72,7 @@ module.exports = (env) => ({
     ],
   },
   plugins: [
+    new MiniCssExtractPlugin({ filename: 'app.css' }),
     // Retain executable bits on service scripts and binaries in the IPK.
     function copyAssets(compiler) {
       compiler.hooks.afterEmit.tap('copyAssets', (compilation) => {

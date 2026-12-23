@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MoonstoneDecorator } from '@enact/moonstone/MoonstoneDecorator';
-import { ActivityPanels } from '@enact/moonstone/Panels';
+import { ActivityPanels } from '@enact/moonstone/Panels/ActivityPanels';
 
 import { request } from './service';
 import BrowserPanel, { useCatalog } from './views/BrowserPanel.jsx';

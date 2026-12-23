@@ -104,6 +104,16 @@ test('the shipped JavaScript parses as ES5', () => {
   acorn.parse(fs.readFileSync('dist/app.js', 'utf8'), { ecmaVersion: 5 });
 });
 
+test('the extracted stylesheet resolves the channel fonts and Moonstone icons', () => {
+  const css = fs.readFileSync('dist/app.css', 'utf8');
+  assert.doesNotMatch(css, /\[object URL\]/);
+  const fonts = new Set(Array.from(css.matchAll(/url\(["']?(fonts\/[^"')]+\.ttf)/g), (match) => match[1]));
+  for (const file of ['Moonstone', 'Miso-Regular', 'Miso-Bold', 'MuseoSans-Light', 'MuseoSans-Bold', 'MuseoSans-BoldItalic']) {
+    assert.ok(fonts.has(`fonts/${file}.ttf`), file);
+  }
+  for (const file of fonts) assert.ok(fs.existsSync('dist/' + file), file);
+});
+
 test('remote navigation, startup calls, self-update protection and button 5', async (t) => {
   const { page, calls, requests } = await start(t, { legacy: true, params: {} });
   await page.waitForSelector('.refresh:focus');
@@ -326,10 +336,6 @@ test('legacy WebKit limits rendering to the viewport and sanitizes descriptions 
   const first = await page.locator('.app[data-index="0"]').boundingBox();
   const last = await page.locator('.app[data-index="14"]').boundingBox();
   assert.ok(last.x > first.x && last.y > first.y && last.y < 720);
-  assert.equal(
-    await page.evaluate(() => Array.from(document.querySelectorAll('style')).some((s) => s.textContent.includes('[object URL]'))),
-    false,
-  );
   await page.locator('.app').first().click();
   await page.getByText('Works offline').waitFor();
   const requirement = page.locator('.sidebar .info').filter({ hasText: 'Root required' });
