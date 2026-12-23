@@ -17,8 +17,6 @@ jobs:
     steps:
     - name: Check out repo
       uses: actions/checkout@v4
-      with:
-        submodules: recursive
 
     - name: Set up Node.js
       uses: actions/setup-node@v4
@@ -34,7 +32,7 @@ jobs:
       continue-on-error: ${{ github.event_name != 'workflow_call' || inputs.fail-on-lint-error }}
 
     - name: Build frontend
-      run: npm run build -- --production
+      run: npm run build -- --env production
 
     - name: Build service
       run: npm run build-service -- --env production

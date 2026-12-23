@@ -155,12 +155,6 @@ Development
 -----------
 
 ### Environment
-Some libraries used by this project are submodules of this repository. Use
-following command when cloning:
-```sh
-git clone --recursive https://github.com/webosbrew/webos-homebrew-channel
-```
-
 All required development packages are distributed via npm. In order to install
 them in a local directory run:
 ```sh
@@ -168,14 +162,9 @@ npm install
 ```
 
 ### Technology stack
-Frontend is based on last development version of [enyo](https://github.com/enyojs).
-(dated january 2017) While this definitely is not the cool and jazzy latest
-technology, it provides us with a sensible UI toolkit for TV-based application
-that seems to work pretty well with versions of webOS as old as 1.x. We are
-currently using enyo built-in `enyo-dev` packager. This requires us to write
-code that'll be run directly on target platforms (no babel/transpilation of newer
-ES dialects - no arrow functions, no const, no promises, etc.). In the future
-we may migrate to some webpack-based solution around that.
+The frontend uses React and [Enact Moonstone](https://github.com/enactjs/moonstone).
+Webpack and Babel compile the app and its dependencies to ES5 for the WebKit
+runtime on webOS 1.x.
 
 Service is packaged using webpack & babel, thus, with enough shims and patches,
 we can write and use some modern ES features (like Promises, arrow functions,
@@ -207,7 +196,7 @@ ares-setup-device -a webos -i "username=root" -i "privatekey=/path/to/id_rsa" -i
 **Note:** @webosose/ares-cli doesn't need to be installed globally - you can use a package installed locally after `npm install` in this repo by just prefixing above commands with local path, like so: `node_modules/.bin/ares-setup-device ...`
 
 ### Frontend development
-EnyoJS is able to watch for frontend changes, but does not expose a HTTP server.
+Run webpack in watch mode and serve the output from a second terminal.
 
 ```sh
 npm run build -- --watch
@@ -216,9 +205,13 @@ npm run build -- --watch
 python -m http.server -d dist/
 ```
 
+After building the frontend, run `npm test` with Chromium installed via
+`npx playwright-core install chromium` or set `CHROMIUM_PATH` to an existing
+Chromium executable.
+
 ### Production build
 ```sh
-rm -rf dist && npm run build -- --production && npm run build-service -- --env production && npm run package
+rm -rf dist && npm run build -- --env production && npm run build-service -- --env production && npm run package
 ```
 
 ### Full application testing / deployment

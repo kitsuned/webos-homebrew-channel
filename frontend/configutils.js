@@ -1,56 +1,29 @@
-var repositoryBaseURL = 'https://repo.webosbrew.org/api/apps.json';
-var repositoryNonfreeBaseURL = 'https://repo.webosbrew.org/api/non-free/apps.json';
+export const repositoryBaseURL = 'https://repo.webosbrew.org/api/apps.json';
+const repositoryNonfreeBaseURL = 'https://repo.webosbrew.org/api/non-free/apps.json';
 
-function getConfig() {
-  var repositoriesConfig = {
-    repositories: [],
-    disableDefault: false,
-    enableNonfree: false,
-  };
-
-  var storedConfig = window.localStorage['repositoriesConfig'];
-
-  if (storedConfig === undefined) {
-    return repositoriesConfig;
-  }
-
+export function getConfig() {
+  const config = { repositories: [], disableDefault: false, enableNonfree: false };
   try {
-    var parsed = JSON.parse(storedConfig);
-    if (parsed.disableDefault !== undefined)
-      repositoriesConfig.disableDefault = parsed.disableDefault;
-    if (parsed.repositories !== undefined)
-      repositoriesConfig.repositories = parsed.repositories;
-    if (parsed.enableNonfree !== undefined)
-      repositoriesConfig.enableNonfree = parsed.enableNonfree;
-  } catch (err) {
-    console.warn('Config load failed:', err);
+    const stored = JSON.parse(localStorage.getItem('repositoriesConfig'));
+    if (stored) {
+      if (Array.isArray(stored.repositories)) config.repositories = stored.repositories.filter((repo) => typeof repo?.url === 'string');
+      config.disableDefault = stored.disableDefault ?? false;
+      config.enableNonfree = stored.enableNonfree ?? false;
+    }
+  } catch (error) {
+    console.warn('Config load failed:', error);
   }
-
-  return repositoriesConfig;
+  return config;
 }
 
-function getRepositories() {
-  try {
-    var repositoriesConfig = getConfig();
-    var repos = repositoriesConfig.repositories.map(function (repo) { return repo.url; });
-    if (!repositoriesConfig.disableDefault) repos.push(repositoryBaseURL);
-    if (repositoriesConfig.enableNonfree) repos.push(repositoryNonfreeBaseURL);
-    return repos;
-  } catch (err) {
-    console.warn(err);
-    return [repositoryBaseURL];
-  }
+export function getRepositories() {
+  const { repositories, disableDefault, enableNonfree } = getConfig();
+  const urls = repositories.map((repo) => repo.url);
+  if (!disableDefault) urls.push(repositoryBaseURL);
+  if (enableNonfree) urls.push(repositoryNonfreeBaseURL);
+  return urls;
 }
 
-function setConfig(config) {
-  window.localStorage['repositoriesConfig'] = JSON.stringify(config);
-  console.info(window.localStorage['repositoriesConfig']);
+export function setConfig(config) {
+  localStorage.setItem('repositoriesConfig', JSON.stringify(config));
 }
-
-module.exports = {
-  repositoryBaseURL: repositoryBaseURL,
-
-  getRepositories: getRepositories,
-  getConfig: getConfig,
-  setConfig: setConfig,
-};

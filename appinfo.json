@@ -9,5 +9,6 @@
     "main": "index.html",
     "iconColor": "#cf0652",
     "type": "web",
+    "disableBackHistoryAPI": true,
     "appDescription": "webOS Homebrew installer"
 }

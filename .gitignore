@@ -109,5 +109,4 @@ dist
 # doas binaries
 services/bin/doas
 tools/doas/doas
-.enyocache
 dist/

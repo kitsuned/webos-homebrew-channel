@@ -1,4 +1,6 @@
 import js from '@eslint/js';
+import react from 'eslint-plugin-react';
+import hooks from 'eslint-plugin-react-hooks';
 import ts from 'typescript-eslint';
 
 import jsoncParser from 'jsonc-eslint-parser';
@@ -35,7 +37,7 @@ airbnbCompat[0].plugins = {
 
 export default ts.config(
   {
-    ignores: ['frontend/**', 'lib/**', 'node_modules/**', 'dist/**'],
+    ignores: ['node_modules/**', 'dist/**', '*.manifest.json'],
   },
   js.configs.recommended,
   ...ts.configs.strictTypeChecked,
@@ -74,7 +76,7 @@ export default ts.config(
   },
   {
     /* non-TypeScript JS files */
-    files: ['**/*.{js,mjs,cjs,json}'],
+    files: ['**/*.{js,jsx,mjs,cjs,json}'],
     /* disable the TypeScript-specific rules from strictTypeChecked */
     ...ts.configs.disableTypeChecked,
   },
@@ -159,7 +161,7 @@ export default ts.config(
     },
   },
   {
-    files: ['*.config.{js,mjs,cjs}'],
+    files: ['**/*.config.{js,mjs,cjs}', 'frontend/test/*.mjs'],
     rules: {
       /* obviously we need dev dependencies */
       'import/no-extraneous-dependencies': [
@@ -179,10 +181,29 @@ export default ts.config(
     },
   },
   {
-    files: ['webpack.config.js'],
+    files: ['**/webpack.config.js'],
     rules: {
       '@typescript-eslint/no-var-requires': 'off',
     },
+  },
+  {
+    files: ['frontend/**/*.{js,jsx,mjs}'],
+    plugins: { react, 'react-hooks': hooks },
+    languageOptions: {
+      globals: globals.browser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+    rules: {
+      ...hooks.configs.recommended.rules,
+      'react/jsx-uses-vars': 'error',
+      'react/jsx-no-undef': 'error',
+      'react/jsx-key': 'error',
+      'prettier/prettier': ['error', { singleQuote: true, printWidth: 140 }],
+    },
+  },
+  {
+    files: ['frontend/webpack.config.js', 'frontend/test/*.mjs'],
+    languageOptions: { globals: globals.node },
   },
   {
     files: ['babel.config.json', 'tsconfig.json'],

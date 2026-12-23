@@ -1,0 +1,214 @@
+body { margin: 0; background: black; color: #a6a6a6; }
+#root .page { padding: .75rem .5rem; color: #a6a6a6; }
+#root .page[data-index="0"] { padding-left: .5rem; }
+#root .page:not([data-index="0"]) { padding-left: 0; }
+.page-header {
+  position: relative;
+  margin: 0 .5rem;
+  height: 10rem;
+  border-top: .125rem solid #4d4d4d;
+  border-bottom: .25rem solid #4d4d4d;
+  box-sizing: border-box;
+  color: #ccc;
+}
+.page-header .title {
+  font: 400 5rem/6.5rem "Channel Miso";
+  text-transform: uppercase;
+}
+.page-header .subtitle {
+  margin: -.125rem 7.5rem 0 0;
+  font: 700 1.25rem/1.625rem "Channel Sans";
+}
+.tools { position: absolute; bottom: .5rem; right: 0; }
+.tools > .moonstone { margin: 0 0 0 1rem; }
+#root .round, .round.round { border-radius: 2rem; }
+/* Early WebKit cannot resolve percentage heights inside the panel's flex body. */
+#root .apps, #root .details, #root .settings-scroll {
+  position: absolute;
+  top: .5rem;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: auto;
+}
+#root .apps { margin: .833333rem 1.25rem 0 .833333rem; }
+/* Bound the Moonstone viewport inside its flex wrapper, including on webOS 1. */
+#root .viewport > div > div:first-child > div:first-child {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  height: auto;
+}
+/* Without CSS variables Moonstone's overscroll indicators stay fully extended. */
+.no-css-vars .viewport > div::before,
+.no-css-vars .viewport > div::after,
+.no-css-vars .viewport > div > div:first-child::before,
+.no-css-vars .viewport > div > div:first-child::after { content: none; }
+#root .app { box-sizing: border-box; padding: .375rem .75rem; color: #a6a6a6; }
+#root .app:focus, #root .row:focus { color: #fff; background-color: #cf0652; }
+.app-icon {
+  width: 4.25rem;
+  height: 4.25rem;
+  float: left;
+  background: center center / contain no-repeat;
+  margin: .25rem 1rem 0 0;
+}
+.tools .app-icon { width: 5rem; height: 5rem; }
+.caption { font: 700 1.25rem/2.25rem "Channel Sans"; }
+.app-id { font: 300 1.375rem/1.625rem "Channel Sans"; }
+.loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.message { padding: 1.5rem; white-space: pre-line; }
+#root .spottable:not(:focus) .round, #root .action[disabled] .round { background-color: #4d4d4d; }
+.columns { display: flex; height: 100%; }
+.sidebar { width: 18.75rem; flex-shrink: 0; }
+.content { height: 100%; flex: 1; min-width: 0; position: relative; }
+.columns > div > h2 {
+  margin: 0 .5rem .75rem;
+  font: italic 700 1rem/1.6rem "Channel Sans";
+  border-bottom: .125rem solid #595959;
+  color: #a6a6a6;
+}
+.sidebar > .row + h2 { margin-top: .33333rem; }
+#root .row {
+  padding: .125rem .5rem;
+  font: 700 1.375rem/2.25rem "Channel Sans";
+  color: #a6a6a6;
+}
+#root .info { padding-bottom: .375rem; }
+#root .row .value {
+  white-space: normal;
+  font: 300 1.125rem/1.625rem "Channel Sans";
+  margin-top: -.25rem;
+  padding-bottom: .125rem;
+  overflow-wrap: break-word;
+}
+#root .action, .add-dialog .action {
+  border-radius: 2rem;
+  font: 700 1.5rem/3rem "Channel Miso";
+  text-transform: uppercase;
+  margin: 0 .5rem .33333rem;
+}
+#root .sidebar .action { width: 17.83333rem; }
+#root .remove { font-size: 1.125rem; line-height: 2rem; }
+#root .progress {
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  line-height: 3.5rem;
+  background: #4d4d4d;
+  color: #fff;
+}
+.progress span { position: relative; }
+.progress .bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  border-radius: 2rem;
+  background: #cf0652;
+  width: 100%;
+  transition: transform 200ms cubic-bezier(.175, .885, .32, 1.275);
+}
+#root .description-scroll { position: absolute; top: 2.475rem; bottom: 0; width: calc(100% - .5rem); height: auto; }
+#root .description:focus { background-color: transparent; }
+#root .description {
+  margin: 0 .5rem 1.75rem;
+  overflow: hidden;
+  color: #a6a6a6;
+  font: 300 1.375rem/1.625rem "Channel Sans";
+}
+.rich-description { margin-top: -1em; }
+.rich-description em { font-family: "Channel Light"; }
+.rich-description img { max-width: 100%; }
+.rich-description a { text-decoration: none; color: #cf0652; }
+.repositories { width: 51.25rem; margin-left: .75rem; }
+#root .repository .moonstone { float: right; margin-top: .375rem; font-size: 2rem; }
+#root .add { margin-top: 3rem; }
+#root .add > div { text-align: center; }
+.explanation { width: 30rem; white-space: normal; text-transform: none; }
+.add-dialog { font: 700 1.125rem/1.5rem "Channel Sans"; }
+.dialog-title { font: 400 3rem/3.75rem "Channel Miso"; text-transform: uppercase; }
+.add-dialog .url { width: 100%; max-width: none; margin: 1.875rem 0 1rem; border-radius: 2rem; }
+.submit { text-align: right; }
+#root .row[disabled] { opacity: .6; }
+/* WebKit 537.41 drops adjacent translucent rows when compositing the panel. */
+#root .info[disabled] { opacity: 1; color: #646464; }
+#panels .spottable[data-index]:not(.app) > div:first-child {
+  border-top: .25rem solid #ccc;
+  margin: .75rem;
+  font: 400 1.5rem/1.75rem "Channel Miso";
+  color: #a6a6a6;
+}
+#root .notice.moonstone-light { background-color: #ededed; }
+.add-dialog { padding: .75rem .125rem .25rem; }
+#root .add-dialog .url { height: 3.125rem; padding: 0 1.25rem; }
+#root .add-dialog .url:not(:focus) { background: white; }
+#root .add-dialog .url input { height: 3.125rem; font: 300 1.25rem/3.125rem "Channel Sans"; }
+#root .add-dialog .url input::placeholder { color: #858585; }
+#root .add-dialog .action { margin: 0; min-width: 0; width: auto; }
+#root .add-dialog .action:not(:focus) { color: #4d4d4d; }
+#root .add-dialog .action:not(:focus) .round { background-color: white; }
+
+/* Match the original Moonstone faces even on TVs that alias Miso to LG Smart UI. */
+@font-face {
+  font-family: "Channel Miso";
+  src: local("Moon Miso Medium"), url("@enact/moonstone/fonts/Miso/Miso-Regular.ttf");
+}
+@font-face {
+  font-family: "Channel Miso";
+  font-weight: 700;
+  src: local("Moon Miso Bold"), url("@enact/moonstone/fonts/Miso/Miso-Bold.ttf");
+}
+@font-face {
+  font-family: "Channel Sans";
+  font-weight: 300;
+  src: local("Moon Museo Sans Light"), url("@enact/moonstone/fonts/MuseoSans/MuseoSans-Light.ttf");
+}
+@font-face {
+  font-family: "Channel Sans";
+  font-weight: 700;
+  src: local("Moon Museo Sans Bold"), url("@enact/moonstone/fonts/MuseoSans/MuseoSans-Bold.ttf");
+}
+@font-face {
+  font-family: "Channel Sans";
+  font-weight: 700;
+  font-style: italic;
+  src: local("Moon Museo Sans Bold Italic"), url("@enact/moonstone/fonts/MuseoSans/MuseoSans-BoldItalic.ttf");
+}
+@font-face {
+  font-family: "Channel Light";
+  src: local("Moon Museo Sans Light"), url("@enact/moonstone/fonts/MuseoSans/MuseoSans-Light.ttf");
+}
+.rich-description h1, .rich-description h2, .rich-description h3, .rich-description h4 { font-weight: 300; }
+#root .action[disabled] { opacity: .4; }
+#root .loading {
+  box-sizing: border-box;
+  width: 10.875rem;
+  padding-left: 3.25rem;
+  border-radius: 2rem;
+  background: #4d4d4d;
+  color: #fff;
+  font: 700 1.25rem/3.5rem "Channel Sans";
+}
+.loading i {
+  position: absolute;
+  left: 1.5rem;
+  top: 2.45rem;
+  width: .4rem;
+  height: .4rem;
+  border-radius: 50%;
+  background: #fd4848;
+  transform-origin: 50% -.7rem;
+  animation: orbit 3s infinite;
+}
+.loading i:nth-child(2) { animation-delay: -1s; background: #ffba09; }
+.loading i:nth-child(3) { animation-delay: -2s; background: #6cf; }
+@keyframes orbit {
+  0% { transform: rotate(12deg); }
+  33% { transform: rotate(323deg); }
+  39%, 67% { transform: rotate(348deg); }
+  73% { transform: rotate(382deg); }
+  79%, 100% { transform: rotate(372deg); }
+}
