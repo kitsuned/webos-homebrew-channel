@@ -110,3 +110,4 @@ dist
 services/bin/doas
 tools/doas/doas
 dist/
+dist-preview/

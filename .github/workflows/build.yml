@@ -3,12 +3,23 @@ name: 'Build IPK and manifest'
 on:
   workflow_call:
     inputs:
+      frontend-only:
+        description: 'Build the standalone Enact frontend preview'
+        required: false
+        default: false
+        type: boolean
       fail-on-lint-error:
         description: 'Fail on lint error'
         required: false
         default: false
         type: boolean
   workflow_dispatch:
+    inputs:
+      frontend-only:
+        description: 'Build the standalone Enact frontend preview'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   build:
@@ -32,15 +43,27 @@ jobs:
       continue-on-error: ${{ github.event_name != 'workflow_call' || inputs.fail-on-lint-error }}
 
     - name: Build frontend
+      if: ${{ !inputs.frontend-only }}
       run: npm run build -- --env production
 
+    - name: Build frontend preview
+      if: ${{ inputs.frontend-only }}
+      run: npm run build-preview
+
     - name: Build service
+      if: ${{ !inputs.frontend-only }}
       run: npm run build-service -- --env production
 
     - name: Create IPK
+      if: ${{ !inputs.frontend-only }}
       run: npm run package
 
+    - name: Create preview IPK
+      if: ${{ inputs.frontend-only }}
+      run: node_modules/.bin/ares-package --no-minify dist-preview/
+
     - name: Create manifest
+      if: ${{ !inputs.frontend-only }}
       run: npm run manifest
 
     - name: Upload IPK
@@ -51,6 +74,7 @@ jobs:
         if-no-files-found: error
 
     - name: Upload manifest
+      if: ${{ !inputs.frontend-only }}
       uses: actions/upload-artifact@v4
       with:
         name: hbchannel-manifest

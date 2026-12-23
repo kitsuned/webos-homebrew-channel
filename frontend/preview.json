@@ -1,0 +1,6 @@
+{
+    "id": "com.kitsuned.hbc-enact",
+    "title": "Homebrew Channel (Enact Preview)",
+    "appDescription": "Enact frontend preview using the installed Homebrew Channel service",
+    "iconColor": "#5367a8"
+}

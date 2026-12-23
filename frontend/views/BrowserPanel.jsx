@@ -117,7 +117,12 @@ export default function BrowserPanel({ selected, onSettings, onSelect, ...props 
   const controls = <BrowserControls selected={selected} scrollTo={scrollTo} onSettings={onSettings} />;
 
   return (
-    <Page {...props} title="Homebrew Channel" subtitle="webosbrew.org" controls={controls}>
+    <Page
+      {...props}
+      title="Homebrew Channel"
+      subtitle={__HBC_PREVIEW__ ? 'webosbrew.org • Enact frontend preview' : 'webosbrew.org'}
+      controls={controls}
+    >
       <Catalog selected={selected} scrollTo={scrollTo} onSelect={onSelect} />
     </Page>
   );

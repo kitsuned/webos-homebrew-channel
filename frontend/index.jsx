@@ -25,8 +25,10 @@ function App({ className }) {
   }
 
   useEffect(() => {
-    request('updateStartupScript');
-    request('autostart');
+    if (!__HBC_PREVIEW__) {
+      request('updateStartupScript');
+      request('autostart');
+    }
 
     function onLaunch({ detail }) {
       if (detail?.launchMode === 'addRepository') push(SettingsPanel, { template: detail.url ?? '' });

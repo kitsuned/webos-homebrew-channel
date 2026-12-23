@@ -2,7 +2,10 @@ const path = require('path');
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const autoprefixer = require('autoprefixer');
 const fs = require('node:fs');
+const { DefinePlugin } = require('webpack');
 const { assets } = require('../package.json');
+const appInfo = require('../appinfo.json');
+const previewInfo = require('./preview.json');
 
 const targets = ['Safari 6', 'Chrome 38'];
 
@@ -26,7 +29,8 @@ module.exports = (env) => ({
   devtool: env.production ? false : 'source-map',
   entry: ['./frontend/legacy.js', 'web-animations-js', './frontend/index.jsx'],
   output: {
-    path: path.resolve(__dirname, '../dist'),
+    path: path.resolve(__dirname, env.preview ? '../dist-preview' : '../dist'),
+    clean: Boolean(env.preview),
     filename: 'app.js',
     assetModuleFilename: 'fonts/[name][ext]',
     publicPath: '',
@@ -64,7 +68,11 @@ module.exports = (env) => ({
           },
           {
             loader: 'postcss-loader',
-            options: { postcssOptions: { plugins: [channelFonts, autoprefixer({ overrideBrowserslist: targets })] } },
+            options: {
+              postcssOptions: {
+                plugins: [channelFonts, autoprefixer({ overrideBrowserslist: targets })],
+              },
+            },
           },
         ],
       },
@@ -72,6 +80,7 @@ module.exports = (env) => ({
     ],
   },
   plugins: [
+    new DefinePlugin({ __HBC_PREVIEW__: JSON.stringify(Boolean(env.preview)) }),
     new MiniCssExtractPlugin({ filename: 'app.css' }),
     // Retain executable bits on service scripts and binaries in the IPK.
     function copyAssets(compiler) {
@@ -84,10 +93,27 @@ module.exports = (env) => ({
           fs.copyFileSync(license, path.join(output, 'fonts', family + '-LICENSE.txt'));
           compilation.fileDependencies.add(license);
         }
-        for (const asset of assets) {
+        for (const asset of env.preview ? ['assets'] : assets) {
           fs.cpSync(asset, path.join(output, asset), { recursive: true });
           const dependencies = fs.statSync(asset).isDirectory() ? compilation.contextDependencies : compilation.fileDependencies;
           dependencies.add(path.resolve(asset));
+        }
+        if (env.preview) {
+          fs.cpSync('assets-preview', path.join(output, 'assets'), { recursive: true });
+          compilation.contextDependencies.add(path.resolve('assets-preview'));
+          fs.writeFileSync(
+            path.join(output, 'appinfo.json'),
+            JSON.stringify(
+              {
+                ...appInfo,
+                ...previewInfo,
+              },
+              null,
+              4,
+            ) + '\n',
+          );
+          compilation.fileDependencies.add(path.resolve('appinfo.json'));
+          compilation.fileDependencies.add(path.resolve('frontend/preview.json'));
         }
       });
     },

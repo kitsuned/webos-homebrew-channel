@@ -37,7 +37,7 @@ airbnbCompat[0].plugins = {
 
 export default ts.config(
   {
-    ignores: ['node_modules/**', 'dist/**', '*.manifest.json'],
+    ignores: ['node_modules/**', 'dist/**', 'dist-preview/**', '*.manifest.json'],
   },
   js.configs.recommended,
   ...ts.configs.strictTypeChecked,
@@ -190,7 +190,7 @@ export default ts.config(
     files: ['frontend/**/*.{js,jsx,mjs}'],
     plugins: { react, 'react-hooks': hooks },
     languageOptions: {
-      globals: globals.browser,
+      globals: { ...globals.browser, __HBC_PREVIEW__: 'readonly' },
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
     rules: {

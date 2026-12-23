@@ -1,6 +1,7 @@
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Resizable } from '@enact/ui/Resizable';
-import { ScrollerNative } from '@enact/moonstone/Scroller';
+import { Scroller } from '@enact/moonstone/Scroller';
+import Spotlight from '@enact/spotlight';
 import Spottable from '@enact/spotlight/Spottable';
 import DOMPurify from 'dompurify';
 
@@ -74,12 +75,12 @@ const Project = memo(function Project({ text, sourceUrl }) {
   return (
     <div className="content">
       <h2>Description</h2>
-      <ScrollerNative direction="vertical" verticalScrollbar="visible" focusableScrollbar className="description-scroll viewport">
+      <Scroller direction="vertical" verticalScrollbar="visible" focusableScrollbar className="description-scroll viewport">
         <Description text={text} />
         <Info title="Project page" onClick={sourceUrl ? () => openBrowser(sourceUrl) : undefined}>
           {sourceUrl || 'unknown'}
         </Info>
-      </ScrollerNative>
+      </Scroller>
     </div>
   );
 });
@@ -90,7 +91,7 @@ function InstallProgress({ value }) {
   const fill = value < 5 ? 0 : Math.min(100, 10 + Math.max(10, step));
   return (
     <div className="action progress" role="progressbar" aria-valuenow={value}>
-      <span className="bar" style={{ transform: 'translateX(' + (fill - 100) + '%)' }} />
+      <span className="bar" style={{ width: fill + '%' }} />
       <span>{Math.round(value)}%</span>
     </div>
   );
@@ -131,7 +132,7 @@ const Actions = memo(function Actions({ active, id, manifest, manifestUrl, local
   useEffect(() => {
     if (!active || installing) return;
     function keyUp(event) {
-      if (event.keyCode === 53) setReinstall(true);
+      if (event.keyCode === 53 && !Spotlight.isPaused()) setReinstall(true);
     }
     document.addEventListener('keyup', keyUp);
     return () => document.removeEventListener('keyup', keyUp);
@@ -179,7 +180,11 @@ const Actions = memo(function Actions({ active, id, manifest, manifestUrl, local
   }
 
   const locked = !local || id === appInfo.id;
-  const disabled = !manifest || installing || (!reinstall && (local === undefined || local?.version === manifest.version));
+  const disabled =
+    (__HBC_PREVIEW__ && id === appInfo.id) ||
+    !manifest ||
+    installing ||
+    (!reinstall && (local === undefined || local?.version === manifest.version));
   const label = reinstall ? 'Reinstall' : completed ? 'Completed' : local ? 'Update' : 'Install';
 
   return (
@@ -247,8 +252,20 @@ export default function DetailsPanel({ app, ...props }) {
   const installed = local?.version && local.version !== version ? ` (installed: ${local.version})` : '';
   const subtitle = (manifest?.id || id) + (app.official ? '' : ` (from ${repository})`);
   const icon = <div className="app-icon" style={{ backgroundImage: app.iconUri && `url("${app.iconUri}")` }} />;
+
+  // Build the controls during the slide as soon as we know which actions are
+  // available. Moonstone still decides when the panel can take focus.
+  const entering = props.hideChildren;
   return (
-    <Page {...props} title={manifest?.title || app.title} subtitle={subtitle} controls={icon}>
+    <Page
+      {...props}
+      title={manifest?.title || app.title}
+      subtitle={subtitle}
+      controls={icon}
+      hideChildren={entering && local === undefined}
+      autoFocus={entering ? 'none' : props.autoFocus}
+      aria-busy={entering}
+    >
       <div className="columns details">
         <div className="sidebar">
           <h2>App Information</h2>
@@ -272,7 +289,7 @@ export default function DetailsPanel({ app, ...props }) {
         <Project text={description} sourceUrl={manifest?.sourceUrl} />
       </div>
       {manifest === undefined && <Loading />}
-      <Message onClose={() => setError('')}>{error}</Message>
+      {!entering && <Message onClose={() => setError('')}>{error}</Message>}
     </Page>
   );
 }

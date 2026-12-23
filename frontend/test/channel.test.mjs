@@ -206,7 +206,17 @@ test('remote manifests, descriptions, browser links, install subscription, launc
   await page.keyboard.press('5');
   await page.evaluate(() => window.subscription.onservicecallback('{"progress":72}'));
   await page.getByText('72%').waitFor();
-  assert.equal(await page.locator('.progress .bar').evaluate((bar) => bar.style.transform), 'translateX(-40%)');
+  await page.waitForFunction(() => {
+    const bar = document.querySelector('.progress .bar');
+    const track = bar.parentElement.getBoundingClientRect();
+    const { left, top, width, height } = bar.getBoundingClientRect();
+    return (
+      left === track.left &&
+      Math.abs(width - track.width * 0.6) < 1 &&
+      document.elementFromPoint(left + 1, top + 1) !== bar &&
+      document.elementFromPoint(left + 1, top + height / 2) === bar
+    );
+  });
   await page.evaluate(() => {
     window.installed['external.app'] = { version: '1.0.0' };
     window.subscription.onservicecallback('{"finished":true}');
@@ -491,6 +501,84 @@ test('disabling all repositories leaves an empty catalog until a source is enabl
   await back(page);
   await page.waitForSelector('.app');
   assert.deepEqual(requests, [official, official]);
+});
+
+test('the catalog slides over the breadcrumb without clipping its own title', async (t) => {
+  const { page } = await start(t);
+  await page.waitForSelector('.app');
+  await page.waitForSelector('.refresh:focus');
+  // Hold the opening frame in both directions, including on slow test hosts.
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    window.slides = [];
+    Element.prototype.animate = function animatePanel(...args) {
+      const animation = animate.apply(this, args);
+      if (this.matches('.page, [id^="panels_bc_"]')) {
+        animation.pause();
+        animation.currentTime = 0;
+        window.slides.push(animation);
+      }
+      return animation;
+    };
+  });
+  async function finishSlide() {
+    await page.evaluate(() => window.slides.splice(0).forEach((animation) => animation.finish()));
+  }
+
+  await page.keyboard.press('ArrowDown');
+  await page.waitForSelector('.app:focus');
+  await page.keyboard.press('Enter');
+  await page.getByText('< 01', { exact: true }).waitFor({ state: 'attached' });
+  // The new page should already have its content, without accepting input
+  // or displaying the controls on top of the outgoing catalog.
+  await page.locator('.details .description').waitFor({ state: 'attached' });
+  assert.equal(await page.locator('.action').first().isVisible(), false);
+  assert.equal(await page.locator('.details :focus').count(), 0);
+  await page.keyboard.press('5');
+  const title = page.locator('.page[data-index="0"] .title');
+  assert.ok(
+    await title.evaluate((node) => {
+      const { left, top, height } = node.getBoundingClientRect();
+      return document.elementsFromPoint(left + 5, top + height / 2).includes(node);
+    }),
+  );
+  await finishSlide();
+  await page.waitForSelector('.action:focus');
+  assert.equal(await page.locator('.action:focus').textContent(), 'Install');
+  await back(page);
+  await title.waitFor({ state: 'attached' });
+  const button = page.getByText('< 01', { exact: true });
+  assert.ok(await button.evaluate((node) => Number(getComputedStyle(node.parentElement.parentElement).zIndex) >= 0));
+  await finishSlide();
+  await page.waitForSelector('.refresh:focus');
+  await button.waitFor({ state: 'detached' });
+});
+
+test('a late getAppInfo reply keeps the description usable and install disabled until the reply', async (t) => {
+  const { page } = await start(t);
+  await page.waitForSelector('.refresh:focus');
+  await page.waitForSelector('.app');
+  await page.evaluate(() => {
+    const bridge = window.PalmServiceBridge.prototype;
+    const call = bridge.call;
+    bridge.call = function intercept(uri, payload) {
+      if (uri.endsWith('/getAppInfo')) window.reply = () => call.call(this, uri, payload);
+      else call.call(this, uri, payload);
+    };
+  });
+  await page.keyboard.press('ArrowDown');
+  await page.waitForSelector('.app:focus');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.description:focus');
+  assert.equal(await page.locator('.action[disabled]').count(), 3);
+  await page.evaluate(() => window.reply());
+  await page.waitForSelector('.action:not([disabled])');
+  assert.equal(await page.locator('.description:focus').count(), 1);
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForSelector('[aria-label="GO TO PREVIOUS"]:focus');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector('.action:focus');
+  assert.equal(await page.locator('.action:focus').textContent(), 'Install');
 });
 
 test('a repository relaunch preserves the details panel and catalog navigation', async (t) => {

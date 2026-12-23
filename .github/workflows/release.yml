@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     uses: ./.github/workflows/build.yml
+    with:
+      frontend-only: ${{ startsWith(github.event.release.tag_name, 'enact-preview-') }}
 
   release:
     needs: build

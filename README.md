@@ -214,6 +214,38 @@ Chromium executable.
 rm -rf dist && npm run build -- --env production && npm run build-service -- --env production && npm run package
 ```
 
+### Enact frontend preview
+
+Build an additional app that uses the service from an existing Homebrew Channel
+0.8.0 installation:
+
+```sh
+npm run package-preview
+```
+
+The resulting `com.kitsuned.hbc-enact_0.8.0_all.ipk` installs as
+**Homebrew Channel (Enact Preview)**, alongside the original app. It contains the
+frontend and assets only. Repository preferences are stored separately for each
+app; installation actions and root settings use the existing HBC service.
+The preview skips startup-script maintenance and keeps updates, reinstallation
+and removal of the original HBC disabled.
+
+If the preview reports **Denied method call**, grant its app ID access to the
+existing HBC service. On webOS 4+ run the following in a root shell after installing
+the preview, then close and reopen it:
+
+```sh
+cat > /var/luna-service2-dev/client-permissions.d/com.kitsuned.hbc-enact.app.json <<'EOF'
+{"com.kitsuned.hbc-enact-*":["public","org.webosbrew.hbchannel.service.group"]}
+EOF
+ls-control scan-services
+```
+
+Reinstalling or updating the preview can reset this permission. This workaround
+requires root; compatibility with Developer Mode-only installations is unverified.
+
+GitHub releases with an `enact-preview-` tag build this frontend-only package.
+
 ### Full application testing / deployment
 ```sh
 rm -rf dist && npm run build && npm run build-service && npm run package && npm run deploy && npm run launch

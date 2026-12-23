@@ -8,6 +8,8 @@
     ],
     "scripts": {
         "build": "webpack --config frontend/webpack.config.js",
+        "build-preview": "webpack --config frontend/webpack.config.js --env production --env preview",
+        "package-preview": "npm run build-preview && ares-package --no-minify dist-preview/",
         "build-service": "webpack",
         "package": "ares-package --no-minify dist/",
         "manifest": "tools/gen-manifest.js org.webosbrew.hbchannel.manifest.json",
