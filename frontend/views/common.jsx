@@ -1,8 +1,17 @@
 import { createContext, useContext, useLayoutEffect } from 'react';
+import { ButtonDecorator } from '@enact/ui/Button';
+import Spottable from '@enact/spotlight/Spottable';
+import Skinnable from '@enact/moonstone/Skinnable';
+import { IconButtonBase } from '@enact/moonstone/IconButton';
+import { ButtonBase } from '@enact/moonstone/Button';
 import { Panel } from '@enact/moonstone/Panels/Panel';
 import { Marquee } from '@enact/moonstone/Marquee';
 import { Item } from '@enact/moonstone/Item';
 import { Popup } from '@enact/moonstone/Popup';
+
+// Fixed channel labels need the standard press, focus and skin behaviors only.
+export const IconButton = ButtonDecorator(Spottable(Skinnable(IconButtonBase)));
+export const Button = ButtonDecorator(Spottable(Skinnable(ButtonBase)));
 
 // An outgoing panel may remount with its old props during the transition.
 export const ActivePanel = createContext(0);
@@ -33,11 +42,12 @@ export function Page({ position = 0, title, subtitle, controls, children, ...pro
 }
 
 export function Info({ title, children, onClick }) {
+  const Row = onClick ? Item : 'div';
   return (
-    <Item className="row info" disabled={!onClick} spotlightDisabled={!onClick} onClick={onClick}>
+    <Row className="row info" disabled={!onClick} onClick={onClick}>
       <div>{title}</div>
       <div className="value">{children}</div>
-    </Item>
+    </Row>
   );
 }
 

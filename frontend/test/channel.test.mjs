@@ -130,6 +130,9 @@ test('remote navigation, startup calls, self-update protection and button 5', as
   await page.waitForSelector('.action');
   assert.deepEqual(await page.locator('.action').allTextContents(), ['Update', 'Launch', 'Uninstall']);
   assert.equal(await page.locator('.action[disabled]').count(), 3);
+  for (const action of await page.locator('.action').all()) await action.click({ force: true });
+  assert.equal(await page.evaluate(() => Boolean(window.subscription)), false);
+  assert.equal(calls.at(-1)[0], service + 'getAppInfo');
   await page.keyboard.press('5');
   await page.waitForSelector('.action:not([disabled])');
   assert.equal(await page.locator('.action').first().textContent(), 'Reinstall');
@@ -139,6 +142,35 @@ test('remote navigation, startup calls, self-update protection and button 5', as
   await back(page);
   await page.waitForTimeout(100);
   assert.deepEqual(calls.at(-1), ['platformBack', {}]);
+});
+
+test('a repository error before the first render is delivered when the catalog mounts', async (t) => {
+  // XMLHttpRequest.open rejects this address synchronously.
+  const url = 'http://[';
+  const { page, requests } = await start(t, { config: { repositories: [{ url }], disableDefault: true } });
+  await page.waitForSelector('.message');
+  assert.ok((await page.locator('.message').textContent()).includes(url + ' (0)'));
+  assert.deepEqual(requests, []);
+  await back(page);
+  await page.locator('.message').waitFor({ state: 'hidden' });
+  await page.waitForSelector('.refresh:focus');
+});
+
+test('refresh keeps remote focus while the grid reloads', async (t) => {
+  const { page } = await start(t);
+  await page.waitForSelector('.app');
+  await page.waitForSelector('.refresh:focus');
+  await page.route(official + '*', async (route) => {
+    await page.waitForSelector('.loading');
+    await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { packages: [packages[7]] } });
+  });
+  await page.keyboard.press('Enter');
+  await page.locator('.app[data-index="0"]').getByText('Package 7', { exact: true }).waitFor();
+  assert.equal(await page.locator('.app').count(), 1);
+  assert.equal(await page.locator('.refresh:focus').count(), 1);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForSelector('.app:focus');
+  assert.equal(await page.locator('.app:focus .caption').textContent(), 'Package 7');
 });
 
 test('remote manifests, descriptions, browser links, install subscription, launch and uninstall', async (t) => {
@@ -171,6 +203,10 @@ test('remote manifests, descriptions, browser links, install subscription, launc
   ]);
   await page.evaluate(() => window.subscription.onservicecallback('{"progress":41.2}'));
   await page.getByText('41%').waitFor();
+  await page.keyboard.press('5');
+  await page.evaluate(() => window.subscription.onservicecallback('{"progress":72}'));
+  await page.getByText('72%').waitFor();
+  assert.equal(await page.locator('.progress .bar').evaluate((bar) => bar.style.transform), 'translateX(-40%)');
   await page.evaluate(() => {
     window.installed['external.app'] = { version: '1.0.0' };
     window.subscription.onservicecallback('{"finished":true}');
@@ -271,8 +307,82 @@ test('focused descriptions retain repository image sizes, heading styles and rem
   assert.equal(await description.locator('img').evaluate((node) => node.offsetWidth), 427);
   assert.equal(await description.locator('h2').evaluate((node) => getComputedStyle(node).borderBottomWidth), '0px');
   assert.equal(await description.locator('h2').evaluate((node) => getComputedStyle(node).fontStyle), 'normal');
+  const top = await description.evaluate((node) => node.getBoundingClientRect().top);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector('[aria-label="scroll down"]:focus');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.description').getBoundingClientRect().top < 0);
+  await page.keyboard.press('ArrowUp');
+  await page.waitForSelector('[aria-label="scroll up"]:focus');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction((y) => document.querySelector('.description').getBoundingClientRect().top === y, top);
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForSelector('.description:focus');
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => document.querySelector('.description').getBoundingClientRect().top < 0);
+});
+
+test('a long list of repositories scrolls to the Add button and back to the first row', async (t) => {
+  const repositories = Array.from({ length: 18 }, (_, i) => ({ url: 'https://extra.example/' + i + '/apps.json' }));
+  const { page } = await start(t, { config: { repositories } });
+  await page.locator('.settings').click();
+  await page.locator('.repository').last().focus();
+  await page.keyboard.press('ArrowDown');
+  await page.waitForSelector('.add:focus');
+  await page.waitForFunction(() => document.querySelector('.add').getBoundingClientRect().bottom <= innerHeight);
+  await page.locator('.repositories .row').nth(1).focus();
+  await page.keyboard.press('ArrowUp');
+  await page.waitForFunction(() => {
+    const first = document.querySelector('.repositories .row');
+    const top = document.querySelector('.settings-scroll').getBoundingClientRect().top;
+    return first === document.activeElement && Math.round(first.getBoundingClientRect().top) >= Math.round(top);
+  });
+  assert.ok(await page.locator('.add').evaluate((node) => node.getBoundingClientRect().top >= innerHeight));
+});
+
+test('a late description updates the scroll range and leaving cancels a pending download', async (t) => {
+  const app = { ...packages[1], fullDescriptionUrl: extra };
+  const { page } = await start(t, { routes: { [official]: { packages: [app] } } });
+  await page.waitForSelector('.app');
+  await page.evaluate(() => {
+    const open = XMLHttpRequest.prototype.open;
+    window.descriptions = [];
+    XMLHttpRequest.prototype.open = function startDownload(_method, url) {
+      if (url.startsWith('https://extra.example/')) {
+        const request = { beforeBody: !document.querySelector('.description'), aborted: false };
+        window.descriptions.push(request);
+        this.addEventListener('abort', () => {
+          request.aborted = true;
+        });
+      }
+      return open.apply(this, arguments);
+    };
+  });
+  const pending = [];
+  await page.route(extra + '*', (route) => pending.push(route));
+  async function openDetails() {
+    await page.waitForSelector('.refresh:focus');
+    await page.keyboard.press('ArrowDown');
+    await page.waitForSelector('.app:focus');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.description:focus');
+  }
+
+  await openDetails();
+  assert.equal(pending.length, 1);
+  await pending[0].fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body: '<p>More details</p>'.repeat(35) });
+  await page.waitForSelector('.rich-description p:nth-child(35)');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.querySelector('.description').getBoundingClientRect().top < 0);
+  await back(page);
+  await openDetails();
+  assert.equal(pending.length, 2);
+  await back(page);
+  await page.waitForSelector('.refresh:focus');
+  assert.deepEqual(await page.evaluate(() => window.descriptions), [
+    { beforeBody: true, aborted: false },
+    { beforeBody: true, aborted: true },
+  ]);
 });
 
 test('remote navigation scrolls beyond the initial grid and back reloads the catalog', async (t) => {
@@ -289,6 +399,82 @@ test('remote navigation scrolls beyond the initial grid and back reloads the cat
   await back(page);
   await page.waitForSelector('.refresh:focus');
   await page.waitForSelector('.app[data-index="0"]');
+});
+
+test('scrolling with the pointer recycles each tile with the correct icon and click target', async (t) => {
+  const icon = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=#';
+  const apps = packages.map((app, index) => ({ ...app, iconUri: icon + index }));
+  const { page, calls } = await start(t, { routes: { [official]: { packages: apps } } });
+  await page.waitForSelector('.refresh:focus');
+  const first = await page.locator('.app[data-index="0"]').boundingBox();
+  const next = await page.locator('.app[data-index="3"]').boundingBox();
+  const x = first.x + first.width / 2;
+  const y = first.y + first.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 12 * (next.y - first.y));
+  await page.waitForFunction(([left, top]) => document.elementFromPoint(left, top)?.closest('.app')?.dataset.index === '36', [x, y]);
+  const tile = page.locator('.app[data-index="36"]');
+  assert.equal(await tile.locator('.caption').textContent(), apps[36].title);
+  assert.ok((await tile.locator('.app-icon').evaluate((node) => node.style.backgroundImage)).includes(icon + '36'));
+  await page.mouse.click(x, y);
+  await page.waitForSelector('.action');
+  assert.equal(await page.title(), apps[36].title);
+  assert.deepEqual(calls.at(-1), [service + 'getAppInfo', { id: apps[36].id }]);
+});
+
+test('only the settled tile scrolls long labels and blur restores the static text', async (t) => {
+  const title = 'A long application title '.repeat(5);
+  const id = 'org.example.long'.repeat(5);
+  const apps = [{ ...packages[0], title, id }, ...packages.slice(1)];
+  const { page } = await start(t, { routes: { [official]: { packages: apps } } });
+  await page.waitForSelector('.refresh:focus');
+  const first = page.locator('.app[data-index="0"]');
+  await first.waitFor();
+  const caption = first.locator('.caption');
+  assert.equal(await caption.evaluate((el) => getComputedStyle(el).textOverflow), 'ellipsis');
+  assert.equal(await page.locator('.app .caption > *, .app .app-id > *').count(), 0);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() =>
+    ['.caption', '.app-id'].every((name) =>
+      Array.from(document.querySelectorAll('.app:focus ' + name + ' div')).some((node) => node.style.transform.startsWith('translateX(-')),
+    ),
+  );
+  assert.equal(await page.locator('.app:not(:focus) .caption > *, .app:not(:focus) .app-id > *').count(), 0);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector('.app[data-index="1"]:focus');
+  await page.waitForFunction(() => !document.querySelector('.app[data-index="0"] .caption > *'));
+  assert.equal(await caption.textContent(), title);
+  assert.equal(await first.locator('.app-id').textContent(), id);
+});
+
+test('Down after Back finds the selected app after reordering, or the first tile if it disappeared', async (t) => {
+  const { page } = await start(t);
+  await page.waitForSelector('.refresh:focus');
+  await page.waitForSelector('.app');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector('.app[data-index="1"]:focus');
+
+  const reordered = [...packages.slice(2), packages[1], packages[0]];
+  for (const [apps, index] of [
+    [reordered, 48],
+    [packages.slice(3), 0],
+  ]) {
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.action');
+    await page.route(official + '*', (route) =>
+      route.fulfill({ json: { packages: apps }, headers: { 'Access-Control-Allow-Origin': '*' } }),
+    );
+    await back(page);
+    await page.waitForSelector('.refresh:focus');
+    await page.waitForSelector('.app[data-index="0"]');
+    await page.keyboard.press('ArrowDown');
+    const tile = page.locator('.app:focus');
+    await page.waitForSelector('.app[data-index="' + index + '"]:focus');
+    assert.equal(await tile.locator('.caption').textContent(), apps[index].title);
+    const rect = await tile.boundingBox();
+    assert.ok(rect.y > 0 && rect.y + rect.height <= 720);
+  }
 });
 
 test('disabling all repositories leaves an empty catalog until a source is enabled again', async (t) => {
@@ -343,4 +529,23 @@ test('legacy WebKit limits rendering to the viewport and sanitizes descriptions 
   assert.equal(await requirement.evaluate((row) => getComputedStyle(row).opacity), '1');
   assert.equal(await page.locator('.rich-description script, .rich-description button, .rich-description [onerror]').count(), 0);
   assert.equal(await page.evaluate(() => window.injected), undefined);
+});
+
+test('Back from Settings returns to the gear and Down opens the first row', async (t) => {
+  const { page } = await start(t);
+  await page.waitForSelector('.refresh:focus');
+  await page.waitForSelector('.app');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector('[aria-label="Settings"]:focus');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.repositories');
+  await back(page);
+  await page.waitForSelector('[aria-label="Settings"]:focus');
+  await page.waitForSelector('.app');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForSelector('.app[data-index="0"]:focus');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.action');
+  await back(page);
+  await page.waitForSelector('.refresh:focus');
 });

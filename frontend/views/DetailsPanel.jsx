@@ -1,7 +1,6 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Resizable } from '@enact/ui/Resizable';
-import { Button } from '@enact/moonstone/Button';
-import { Scroller } from '@enact/moonstone/Scroller';
+import { ScrollerNative } from '@enact/moonstone/Scroller';
 import Spottable from '@enact/spotlight/Spottable';
 import DOMPurify from 'dompurify';
 
@@ -9,7 +8,7 @@ import appInfo from '../../appinfo.json';
 import { resolveURL } from '../baseurl';
 import { download } from '../repository';
 import { install, launch, openBrowser, request } from '../service';
-import { ActivePanel, Info, Loading, Message, Page } from './common.jsx';
+import { ActivePanel, Info, Button, Loading, Message, Page } from './common.jsx';
 
 const Body = Spottable('div');
 const noDescription = '<p>No description provided for this package</p>';
@@ -37,10 +36,11 @@ function sanitizeDescription(text) {
   return container.innerHTML;
 }
 
-const Description = Resizable({ resize: 'onResize' }, function DescriptionContent({ onResize, app }) {
+// Start the request with the manifest, while Moonstone animates the panel header.
+function useDescription(app, active) {
   const [text, setText] = useState(app.fullDescriptionUrl ? noDescription : app.shortDescription || noDescription);
   useEffect(() => {
-    if (app.fullDescriptionUrl) {
+    if (active && app.fullDescriptionUrl) {
       return download(
         resolveURL(app.fullDescriptionUrl, app.repository),
         (html) => setText(html || noDescription),
@@ -48,14 +48,12 @@ const Description = Resizable({ resize: 'onResize' }, function DescriptionConten
         true,
       );
     }
-  }, [app]);
+  }, [active, app]);
+  return text;
+}
 
+const Description = Resizable({ resize: 'onResize' }, function DescriptionContent({ onResize, text }) {
   const html = useMemo(() => ({ __html: sanitizeDescription(text) }), [text]);
-
-  // Moonstone measures its scroll range before the asynchronous content arrives.
-  useEffect(() => {
-    onResize();
-  }, [html, onResize]);
 
   function followLink(event) {
     const link = event.target.closest('a[href]');
@@ -69,6 +67,20 @@ const Description = Resizable({ resize: 'onResize' }, function DescriptionConten
     <Body className="description" onClick={followLink}>
       <div className="rich-description" onLoadCapture={onResize} dangerouslySetInnerHTML={html} />
     </Body>
+  );
+});
+
+const Project = memo(function Project({ text, sourceUrl }) {
+  return (
+    <div className="content">
+      <h2>Description</h2>
+      <ScrollerNative direction="vertical" verticalScrollbar="visible" focusableScrollbar className="description-scroll viewport">
+        <Description text={text} />
+        <Info title="Project page" onClick={sourceUrl ? () => openBrowser(sourceUrl) : undefined}>
+          {sourceUrl || 'unknown'}
+        </Info>
+      </ScrollerNative>
+    </div>
   );
 });
 
@@ -98,35 +110,10 @@ function rootRequired(value) {
   return value === 'optional' ? value : 'unknown';
 }
 
-export default function DetailsPanel({ app, ...props }) {
-  const active = useContext(ActivePanel) === props.position;
-  const [manifest, setManifest] = useState(app.manifest);
-  const [local, setLocal] = useState();
+const Actions = memo(function Actions({ active, id, manifest, manifestUrl, local, reinstall, setReinstall, refreshInstalled, setError }) {
   const [progress, setProgress] = useState(null);
   const [completed, setCompleted] = useState(false);
-  const [reinstall, setReinstall] = useState(false);
-  const [error, setError] = useState('');
   const cancel = useRef(null);
-  const { id, repository } = app;
-  const manifestUrl = app.manifestUrl ? resolveURL(app.manifestUrl, repository) : repository;
-
-  const refreshInstalled = useCallback(() => {
-    return request('getAppInfo', { id }).then((result) => {
-      setLocal(result.appInfo || null);
-      setReinstall(false);
-    });
-  }, [id]);
-
-  useEffect(() => {
-    if (!active) return;
-    refreshInstalled();
-    if (!app.manifest) {
-      return download(manifestUrl, setManifest, () => {
-        setManifest(null);
-        setError('An error occured while loading app info.');
-      });
-    }
-  }, [active, app, manifestUrl, refreshInstalled]);
 
   useEffect(() => () => cancel.current?.(), []);
 
@@ -140,13 +127,15 @@ export default function DetailsPanel({ app, ...props }) {
     }
   }, [progress]);
 
+  const installing = progress !== null;
   useEffect(() => {
+    if (!active || installing) return;
     function keyUp(event) {
-      if (event.keyCode === 53 && progress === null) setReinstall(true);
+      if (event.keyCode === 53) setReinstall(true);
     }
-    if (active) document.addEventListener('keyup', keyUp);
+    document.addEventListener('keyup', keyUp);
     return () => document.removeEventListener('keyup', keyUp);
-  }, [active, progress]);
+  }, [active, installing, setReinstall]);
 
   function installApp() {
     if (cancel.current) return;
@@ -189,14 +178,75 @@ export default function DetailsPanel({ app, ...props }) {
     refreshInstalled();
   }
 
-  const version = manifest?.version || 'unknown';
-  const installed = local?.version && local.version !== version ? ` (installed: ${local.version})` : '';
   const locked = !local || id === appInfo.id;
-  const disabled = !manifest || progress !== null || (!reinstall && (local === undefined || local?.version === manifest.version));
-  const subtitle = (manifest?.id || id) + (app.official ? '' : ` (from ${repository})`);
-  const icon = <div className="app-icon" style={{ backgroundImage: app.iconUri && `url("${app.iconUri}")` }} />;
+  const disabled = !manifest || installing || (!reinstall && (local === undefined || local?.version === manifest.version));
   const label = reinstall ? 'Reinstall' : completed ? 'Completed' : local ? 'Update' : 'Install';
 
+  return (
+    <>
+      {progress > 0 ? (
+        <InstallProgress value={progress} />
+      ) : (
+        <Button size="large" className="action" css={{ bg: 'round' }} disabled={disabled} spotlightDisabled={disabled} onClick={installApp}>
+          {label}
+        </Button>
+      )}
+      <Button
+        size="large"
+        className="action"
+        css={{ bg: 'round' }}
+        disabled={locked}
+        spotlightDisabled={locked}
+        onClick={() => launch({ id })}
+      >
+        Launch
+      </Button>
+      <Button
+        size="small"
+        className="action remove"
+        css={{ bg: 'round' }}
+        disabled={locked}
+        spotlightDisabled={locked}
+        onClick={uninstallApp}
+      >
+        Uninstall
+      </Button>
+    </>
+  );
+});
+
+export default function DetailsPanel({ app, ...props }) {
+  const active = useContext(ActivePanel) === props.position;
+  const description = useDescription(app, active);
+  const [manifest, setManifest] = useState(app.manifest);
+  const [local, setLocal] = useState();
+  const [reinstall, setReinstall] = useState(false);
+  const [error, setError] = useState('');
+  const { id, repository } = app;
+  const manifestUrl = app.manifestUrl ? resolveURL(app.manifestUrl, repository) : repository;
+
+  const refreshInstalled = useCallback(() => {
+    return request('getAppInfo', { id }).then((result) => {
+      setLocal(result.appInfo || null);
+      setReinstall(false);
+    });
+  }, [id]);
+
+  useEffect(() => {
+    if (!active) return;
+    refreshInstalled();
+    if (!app.manifest) {
+      return download(manifestUrl, setManifest, () => {
+        setManifest(null);
+        setError('An error occured while loading app info.');
+      });
+    }
+  }, [active, app, manifestUrl, refreshInstalled]);
+
+  const version = manifest?.version || 'unknown';
+  const installed = local?.version && local.version !== version ? ` (installed: ${local.version})` : '';
+  const subtitle = (manifest?.id || id) + (app.official ? '' : ` (from ${repository})`);
+  const icon = <div className="app-icon" style={{ backgroundImage: app.iconUri && `url("${app.iconUri}")` }} />;
   return (
     <Page {...props} title={manifest?.title || app.title} subtitle={subtitle} controls={icon}>
       <div className="columns details">
@@ -207,50 +257,19 @@ export default function DetailsPanel({ app, ...props }) {
             {installed}
           </Info>
           <Info title="Root required">{rootRequired(manifest?.rootRequired)}</Info>
-          {progress > 0 ? (
-            <InstallProgress value={progress} />
-          ) : (
-            <Button
-              size="large"
-              className="action"
-              css={{ bg: 'round' }}
-              disabled={disabled}
-              spotlightDisabled={disabled}
-              onClick={installApp}
-            >
-              {label}
-            </Button>
-          )}
-          <Button
-            size="large"
-            className="action"
-            css={{ bg: 'round' }}
-            disabled={locked}
-            spotlightDisabled={locked}
-            onClick={() => launch({ id })}
-          >
-            Launch
-          </Button>
-          <Button
-            size="small"
-            className="action remove"
-            css={{ bg: 'round' }}
-            disabled={locked}
-            spotlightDisabled={locked}
-            onClick={uninstallApp}
-          >
-            Uninstall
-          </Button>
+          <Actions
+            active={active}
+            id={id}
+            manifest={manifest}
+            manifestUrl={manifestUrl}
+            local={local}
+            reinstall={reinstall}
+            setReinstall={setReinstall}
+            refreshInstalled={refreshInstalled}
+            setError={setError}
+          />
         </div>
-        <div className="content">
-          <h2>Description</h2>
-          <Scroller direction="vertical" verticalScrollbar="visible" focusableScrollbar className="description-scroll viewport">
-            <Description app={app} />
-            <Info title="Project page" onClick={manifest?.sourceUrl ? () => openBrowser(manifest.sourceUrl) : undefined}>
-              {manifest?.sourceUrl || 'unknown'}
-            </Info>
-          </Scroller>
-        </div>
+        <Project text={description} sourceUrl={manifest?.sourceUrl} />
       </div>
       {manifest === undefined && <Loading />}
       <Message onClose={() => setError('')}>{error}</Message>

@@ -29,6 +29,8 @@ export function download(url, success, failure, text = false) {
   return () => xhr.abort();
 }
 
+export const loadingCatalog = { apps: [], loading: true, errors: [] };
+
 export function loadRepositories(urls, onChange) {
   const packages = new Map();
   const errors = new Map();
@@ -42,7 +44,8 @@ export function loadRepositories(urls, onChange) {
     });
   }
 
-  report();
+  if (pending) onChange(loadingCatalog);
+  else report();
   const aborts = urls.map((url) => {
     function fail(code) {
       errors.set(url, code);

@@ -5,7 +5,7 @@ import { Icon } from '@enact/moonstone/Icon';
 import { Input } from '@enact/moonstone/Input';
 import { Item } from '@enact/moonstone/Item';
 import { Popup } from '@enact/moonstone/Popup';
-import { Scroller } from '@enact/moonstone/Scroller';
+import { ScrollerNative } from '@enact/moonstone/Scroller';
 import { SwitchItem } from '@enact/moonstone/SwitchItem';
 import { TooltipDecorator } from '@enact/moonstone/TooltipDecorator';
 
@@ -122,7 +122,7 @@ export default function SettingsPanel({ template, ...props }) {
 
   return (
     <Page {...props} title="Settings">
-      <Scroller className="settings-scroll viewport" direction="vertical">
+      <ScrollerNative className="settings-scroll viewport" direction="vertical">
         <div className="columns">
           <div className="sidebar">
             <h2>Root Configuration</h2>
@@ -175,7 +175,7 @@ export default function SettingsPanel({ template, ...props }) {
           </div>
           <Repositories template={template} />
         </div>
-      </Scroller>
+      </ScrollerNative>
       <Message modal onClose={() => setMessage('')}>
         {rebooting ? 'Rebooting...' : message}
       </Message>

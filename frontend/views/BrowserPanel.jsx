@@ -1,71 +1,124 @@
-import { useEffect, useState } from 'react';
-import { IconButton } from '@enact/moonstone/IconButton';
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Spottable from '@enact/spotlight/Spottable';
-import { Marquee, MarqueeController } from '@enact/moonstone/Marquee';
+import { Marquee } from '@enact/moonstone/Marquee';
 import { VirtualGridList } from '@enact/moonstone/VirtualList';
 import { scale } from '@enact/ui/resolution';
-import { getRepositories } from '../configutils';
-import { loadRepositories } from '../repository';
-import { Loading, Message, Page } from './common.jsx';
+import { getCatalog, subscribe, refresh, dismissErrors } from '../catalog';
+import { IconButton, Loading, Message, Page } from './common.jsx';
 
-const Tile = MarqueeController({ marqueeOnFocus: true }, Spottable('div'));
+const Tile = Spottable('div');
 
-// Keep the request alive across Moonstone's temporary panel mounts during transitions.
-export function useCatalog(active) {
-  const [revision, refresh] = useState(0);
-  const [{ apps, loading, errors }, setResult] = useState({ apps: [], loading: true, errors: [] });
-  useEffect(() => {
-    if (active) return loadRepositories(getRepositories(), setResult);
-  }, [active, revision]);
+// Split Moonstone's one-second delay so moving through the grid never mounts
+// marquees for tiles the user just passes over.
+const marqueeDelay = 500;
 
-  return {
-    apps,
-    loading,
-    errors,
-    refresh: () => refresh(revision + 1),
-    dismiss: () => setResult((result) => ({ ...result, errors: [] })),
-  };
+function AppTile({ app, onSelect, ...props }) {
+  const [active, setActive] = useState(false);
+  const timer = useRef();
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  function focus() {
+    timer.current = setTimeout(() => setActive(true), marqueeDelay);
+  }
+
+  function blur() {
+    clearTimeout(timer.current);
+    setActive(false);
+  }
+
+  const Label = active ? Marquee : 'div';
+  const labelProps = active ? { marqueeOn: 'render', marqueeOnRenderDelay: marqueeDelay } : { dir: 'auto' };
+  return (
+    <Tile {...props} onClick={() => onSelect(app)} onFocus={focus} onBlur={blur}>
+      <div className="app-icon" style={{ backgroundImage: app.iconUri && `url("${app.iconUri}")` }} />
+      <Label className="caption" {...labelProps}>
+        {app.title}
+      </Label>
+      <Label className="app-id" {...labelProps}>
+        {app.id}
+      </Label>
+    </Tile>
+  );
 }
 
-export default function BrowserPanel({ catalog, onSettings, onSelect, ...props }) {
-  const { apps, loading, errors, refresh, dismiss } = catalog;
-  const controls = (
+const BrowserControls = memo(function BrowserControls({ selected, scrollTo, onSettings }) {
+  // Back focuses Refresh. Down should re-enter the grid at the last selection,
+  // even when a repository reload reordered the apps or the tile was recycled.
+  function restoreSelection(event) {
+    if (!selected.current || !scrollTo.current) return;
+    const index = getCatalog().apps.findIndex((app) => app.uid === selected.current);
+    if (index >= 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      scrollTo.current({ index, stickTo: 'end', focus: true, animate: false });
+    }
+  }
+
+  return (
     <>
-      <IconButton className="refresh" aria-label="Refresh" size="small" css={{ bg: 'round' }} onClick={refresh}>
+      <IconButton
+        className="refresh"
+        aria-label="Refresh"
+        size="small"
+        css={{ bg: 'round' }}
+        onClick={refresh}
+        onSpotlightDown={restoreSelection}
+      >
         rollbackward
       </IconButton>
-      <IconButton aria-label="Settings" size="small" css={{ bg: 'round' }} onClick={onSettings}>
+      <IconButton className="settings" aria-label="Settings" size="small" css={{ bg: 'round' }} onClick={onSettings}>
         gear
       </IconButton>
     </>
   );
+});
+
+function Catalog({ selected, scrollTo, onSelect }) {
+  const { apps, loading, errors } = useSyncExternalStore(subscribe, getCatalog);
+
+  function select(app) {
+    selected.current = app.uid;
+    onSelect(app);
+  }
 
   function renderApp({ index, key, ...rest }) {
-    const app = apps[index];
-    return (
-      <Tile key={key} data-index={index} {...rest} className="app" onClick={() => onSelect(app)}>
-        <div className="app-icon" style={{ backgroundImage: app.iconUri && `url("${app.iconUri}")` }} />
-        <Marquee className="caption">{app.title}</Marquee>
-        <Marquee className="app-id">{app.id}</Marquee>
-      </Tile>
-    );
+    return <AppTile key={key} data-index={index} {...rest} className="app" app={apps[index]} onSelect={select} />;
   }
 
   return (
-    <Page {...props} autoFocus=".refresh" title="Homebrew Channel" subtitle="webosbrew.org" controls={controls}>
-      <VirtualGridList
-        className="apps viewport"
-        dataSize={apps.length}
-        itemRenderer={renderApp}
-        itemSize={{ minWidth: scale(500), minHeight: scale(120) }}
-        spacing={scale(20)}
-        focusableScrollbar
-        verticalScrollbar="visible"
-      />
+    <>
+      {(!loading || apps.length > 0) && (
+        <VirtualGridList
+          className="apps viewport"
+          cbScrollTo={(fn) => {
+            scrollTo.current = fn;
+          }}
+          onFocusCapture={() => {
+            selected.current = null;
+          }}
+          dataSize={apps.length}
+          itemRenderer={renderApp}
+          itemSize={{ minWidth: scale(500), minHeight: scale(120) }}
+          spacing={scale(20)}
+          focusableScrollbar
+          verticalScrollbar="visible"
+        />
+      )}
       {loading && <Loading />}
-      <Message onClose={dismiss}>
+      <Message onClose={dismissErrors}>
         {errors.length > 0 && 'An error occured while downloading some repositories:\n' + errors.join(', ')}
       </Message>
+    </>
+  );
+}
+
+export default function BrowserPanel({ selected, onSettings, onSelect, ...props }) {
+  const scrollTo = useRef();
+  const controls = <BrowserControls selected={selected} scrollTo={scrollTo} onSettings={onSettings} />;
+
+  return (
+    <Page {...props} title="Homebrew Channel" subtitle="webosbrew.org" controls={controls}>
+      <Catalog selected={selected} scrollTo={scrollTo} onSelect={onSelect} />
     </Page>
   );
 }
